@@ -16,6 +16,7 @@ such comparisons.
 | `calvingmip.jl` | Circular and Thule domains, held and prescribed front motion, Exp1 to Exp4 | [CalvingMIP](https://github.com/JRowanJordan/CalvingMIP/wiki) |
 | `kleiner2015_a.jl` | Slab under a surface temperature cycle, basal melt and refreezing | [Kleiner2015](@citet), experiment A |
 | `kleiner2015_b.jl` | Steady polythermal slab, cold-temperate transition surface | [Kleiner2015](@citet), experiment B |
+| `square_shelf_triangle.jl` | Confined square ice shelf on unstructured triangle meshes | DJUICE / ISSM `test101` |
 
 ## Halfpipe against STREAMICE
 
@@ -103,3 +104,20 @@ The grounded area stays at 921 × 10³ km² and the mass above flotation changes
 In Exp4 the Halbrane fronts retreat 233 km by 481 a against the prescribed 239 km at 500 a. The Caprona fronts
 retreat over floating ice but lag the prescribed motion by 15 to 20 %, reaching 189 km at 500 a. After 500 a the front advances freely and is back at 750 km on the Halbrane profiles at 860 a, held there
 by the maximum extent. The grounded area falls from 937 to 892 × 10³ km² at 500 a and recovers to 918 × 10³ km².
+
+## Square ice shelf on triangles against DJUICE
+
+The ISSM/DJUICE `test101` case: a 1000 km square floating shelf, isothermal Glen's law with ``B = 1.8157 \times
+10^8`` Pa s``^{1/3}``, no friction and zero velocity on the whole boundary. Nunatak runs on the exact meshes of DJUICE,
+read from `benchmarks/square_shelf_djuice_reference/`, and is compared with DJUICE velocities converged to a Picard
+tolerance of ``10^{-8}``. Timings are on four CPU threads.
+
+| Mesh | Nodes | Relative L2 velocity error | Picard iterations | Last CG iterations | Solve time (s) |
+|---|---|---|---|---|---|
+| 50 km | 340 | 4.0e-6 | 49 | 119 | 0.97 |
+| 20 km | 2086 | 4.2e-6 | 49 | 308 | 4.39 |
+| 10 km | 8152 | 4.2e-6 | 49 | 623 | 16.6 |
+
+The remaining difference comes from the strain-rate regularisation of the viscosity, which DJUICE does not use: with
+`strain_rate_regularization = 1e-16` instead of the default ``10^{-13}`` s``^{-1}`` the error drops to 7.4e-9 on the
+50 km mesh and 1.4e-8 on the 20 km mesh.
