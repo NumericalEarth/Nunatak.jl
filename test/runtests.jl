@@ -35,6 +35,7 @@ include("toy_problems.jl")
 
     if arch isa CPU
         include("test_enzyme.jl")
+        include("test_reactant.jl")
 
         @testset "Distributed" begin
             test_file = joinpath(@__DIR__, "test_distributed.jl")
