@@ -32,6 +32,7 @@ include("toy_problems.jl")
     include("test_till_effective_pressure.jl")
     include("test_rate_factor.jl")
     include("test_model.jl")
+    include("test_halo_adjoint.jl")
 
     if arch isa CPU
         include("test_enzyme.jl")
