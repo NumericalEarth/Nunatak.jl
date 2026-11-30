@@ -247,7 +247,7 @@ end
 # The front retreats by `c Δt` along each of its ocean faces, of total length `ℓ`.
 @inline function retreat_fraction(i, j, k, grid, law, Δt, ℓ, Hᶠ, μ, args...)
     c = front_calving_rate(i, j, k, grid, law, μ, args...)
-    return min(one(grid), c * Δt * ℓ / Azᶜᶜᶜ(i, j, k, grid))
+    return c * Δt * ℓ / Azᶜᶜᶜ(i, j, k, grid)
 end
 
 # Rate laws carry the retreat a front cell could not take to the ice behind it; removal laws do not.

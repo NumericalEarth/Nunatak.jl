@@ -3,11 +3,11 @@ using Oceananigans.Operators: Azᶜᶜᶜ
 
 # Floating channel of full cells up to `Nfull`, with open ocean beyond, under prescribed velocities.
 function calving_channel_model(calving; Nx = 12, Ny = 4, Δx = 1e3, H₀ = 100, Nfull = 4, bed = -500,
-                               y_topology = Periodic, u = 0, v = 0, rheology = grid -> nothing, grounding = nothing)
+                               y_topology = Periodic, u = 0, v = 0, rheology = grid -> nothing, grounding = nothing, passes = 4)
     grid = RectilinearGrid(arch; size = (Nx, Ny), halo = (4, 4), x = (0, Nx * Δx), y = (0, Ny * Δx),
                            topology = (Bounded, y_topology, Flat))
     rheology = rheology(grid)
-    model = IceSheetModel(grid; velocity_solver = nothing, bed, rheology, grounding, masking = PartialCellFront(grid; calving = calving(grid)))
+    model = IceSheetModel(grid; velocity_solver = nothing, bed, rheology, grounding, masking = PartialCellFront(grid; passes, calving = calving(grid)))
     set!(model; H = (x, y) -> ifelse(x < Nfull * Δx, H₀, 0), u, v)
     return model
 end
@@ -155,6 +155,21 @@ cpu_field(f) = Array(interior(f, :, :, 1))
         @test all(cpu_field(μ)[Nfull, :] .== 0)
         @test all(cpu_field(H)[1:Nfull - 1, :] .== H₀)
         @test ice_volume(model) + calved_volume(model) ≈ V₀
+    end
+
+    @testset "Front velocity calving retreats more than one cell per step, up to `passes` cells past the front" begin
+        H₀, Nfull, Δx, U, Δt, w = 100, 4, 1e3, 1e-6, 1e8, -2.4e-5
+        f = (U - w) * Δt / Δx
+        @test f ≈ 5 / 2
+        for (passes, remaining) in ((4, (1, 1 / 2, 0, 0)), (1, (1, 1, 0, 0)))
+            model = calving_channel_model(grid -> FrontVelocityCalving(grid; front_velocity = w); H₀, Nfull, Δx, u = U, passes,
+                                          grounding = SubgridGroundedFraction())
+            V₀ = ice_volume(model)
+            advance_front!(model.masking, model, Δt)
+            H = cpu_field(model.geometry.H)
+            @test H[1:Nfull, :] ≈ H₀ .* repeat(collect(remaining), 1, size(H, 2))
+            @test ice_volume(model) + calved_volume(model) ≈ V₀
+        end
     end
 
     @testset "Maximum extent calving removes the front column outside the extent and keeps the rest" begin
