@@ -14,7 +14,8 @@ or `NoSlipWalls()`, is used and it is required, so the Picard coefficient update
 Velocities on `Bounded` walls are impenetrable: their rows are the identity and they are
 excluded from the strain rates, so the wall values of `p` do not matter. The tangential condition
 sets the shear at wall corners. Velocity points with no stiffness on either side (`η̄H = 0`, ice free) are treated the
-same way, so the operator stays symmetric as the ice extent changes.
+same way, so the operator stays symmetric as the ice extent changes. Corners touching an ice-free cell carry no
+shear (`η̄Hᶠᶠ = 0`), so ice fronts are free slip.
 The halos of `p`, `η̄H` and `η̄Hᶠᶠ` must be filled.
 
 ```jldoctest

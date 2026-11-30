@@ -65,7 +65,7 @@ function update_diva_coefficients!(x, η̄H, η̄Hᶠᶠ, βᵘ, βᵛ, ησ, F�
     fill_halo_regions!((uᵇ, vᵇ))
     compute_basal_drag!(βᵇᵘ, βᵇᵛ, friction, uᵇ, vᵇ, φᵘ, φᵛ, N)
     fill_halo_regions!((βᵇᵘ, βᵇᵛ))
-    compute_viscosity!(ησ, rheology, x.u, x.v, βᵇᵘ, βᵇᵛ, uᵇ, vᵇ, walls)
+    compute_viscosity!(ησ, rheology, x.u, x.v, βᵇᵘ, βᵇᵛ, uᵇ, vᵇ, walls, μ)
     compute_column_integrals!(η̄H, F₂, ησ, H, μ)
     fill_halo_regions!((η̄H, F₂))
     launch!(architecture(grid), grid, size(η̄Hᶠᶠ), _interpolate_to_corners!, η̄Hᶠᶠ, η̄H, grid)

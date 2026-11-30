@@ -39,6 +39,32 @@ using Nunatak: compute_driving_stress!
         @test maximum(abs, Array(interior(model.velocities.v))) < 1e-12 * ε̇ * x_front
     end
 
+    @testset "Uniform floating slab spreads isotropically on any front shape" begin
+        # Uniform thickness gives an isotropic membrane stress, so u = ε̇ x, v = ε̇ y on any front and fronts are free slip.
+        # One quadrant against free-slip walls at x = 0 and y = 0, which remove the rigid translations and rotation.
+        Δ, Nx, H₀, A = 10e3, 21, 500, 9.31e-26
+        grid = RectilinearGrid(arch; size = (Nx, Nx), halo = (4, 4), x = (0, Nx * Δ), y = (0, Nx * Δ),
+                               topology = (Bounded, Bounded, Flat))
+        velocity_solver = StressBalanceSolver(grid; linear_iteration_control = Convergence(; reltol = 1e-12, maxiter = 10_000),
+                                              picard_iteration_control = Convergence(; reltol = 1e-11, maxiter = 500))
+        a = 120e3
+        for shape in ((x, y) -> max(abs(x), abs(y)) < a, (x, y) -> abs(x) + abs(y) < sqrt(2) * a, (x, y) -> x^2 + y^2 < (1.2a)^2)
+            model = IceSheetModel(grid; velocity_solver, rheology = GlenFlowLaw(grid; rate_factor = A, strain_rate_regularization = 1e-20),
+                                  grounding = SubgridGroundedFraction(), masking = PartialCellFront(grid), bed = -2000)
+            c = model.constants
+            ρ′ = c.ice_density * (1 - c.ice_density / c.ocean_density)
+            ε̇ = A * (ρ′ * c.gravitational_acceleration * H₀ / 2)^3 / 9
+            set!(model; H = (x, y) -> ifelse(shape(x, y), H₀, 0), u = (x, y) -> ε̇ * x / 2, v = (x, y) -> ε̇ * y / 2)
+            μ = Array(interior(model.geometry.ice_mask, :, :, 1))
+            u, v = Array(interior(model.velocities.u, :, :, 1)), Array(interior(model.velocities.v, :, :, 1))
+            xᶠ, yᶠ = xnodes(grid, Face()), ynodes(grid, Face())
+            iceᵘ = [μ[max(i - 1, 1), j] + μ[min(i, Nx), j] > 0 for i in 1:Nx+1, j in 1:Nx]
+            iceᵛ = [μ[i, max(j - 1, 1)] + μ[i, min(j, Nx)] > 0 for i in 1:Nx, j in 1:Nx+1]
+            @test maximum(abs, (u .- ε̇ .* xᶠ)[iceᵘ]) < 1e-6 * ε̇ * a
+            @test maximum(abs, (v .- ε̇ .* yᶠ')[iceᵛ]) < 1e-6 * ε̇ * a
+        end
+    end
+
     @testset "Steady shelf with constant flux converges at second order" begin
         # With uH = q and a floating front, ∂u/∂x = A (ρ′ g H / 4)ⁿ fixes H(x); the west wall gives u = q/H - q/H₀.
         L, x_front, H₀, A, n = 256e3, 192e3, 1e3, 1e-25, 3
