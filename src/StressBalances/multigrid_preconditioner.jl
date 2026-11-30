@@ -35,7 +35,11 @@ $(TYPEDSIGNATURES)
 
 Build a `StressBalanceMultigridPreconditioner` on `grid`. A direction is halved while its size is even and the coarse
 grid keeps at least `minimum_coarse_size` cells, and no fewer cells than halo points, in that direction; coarsening
-stops when neither direction can be halved. `smoother` is `PointJacobi()` or `LineJacobi()`; use `LineJacobi()` on
+stops when neither direction can be halved. On a distributed grid every rank halves its own part, so each coarse
+grid is partitioned like `grid`; partitions must be equal. Where a rank's part can no longer be halved as the global
+grid would be, the level is gathered onto every rank and coarsened further as on one rank (see `Agglomeration`), so the
+levels and the V-cycle are those of the serial preconditioner. A level of at most `agglomeration_size` cells in all is
+gathered too, since its halo exchanges cost more than solving it on every rank. `smoother` is `PointJacobi()` or `LineJacobi()`; use `LineJacobi()` on
 grids much longer in `x` than in `y`, such as flowlines.
 
 ```jldoctest
@@ -54,8 +58,9 @@ julia> map(level -> size(level.grid), StressBalanceMultigridPreconditioner(flowl
 ((32, 4, 1), (16, 4, 1), (8, 4, 1), (4, 4, 1))
 ```
 """
-function StressBalanceMultigridPreconditioner(grid; smoother = PointJacobi(), smoothing_sweeps = 2, coarsest_sweeps = 20, minimum_coarse_size = 2)
-    levels = coarse_levels(grid, minimum_coarse_size)
+function StressBalanceMultigridPreconditioner(grid; smoother = PointJacobi(), smoothing_sweeps = 2, coarsest_sweeps = 20, minimum_coarse_size = 2,
+                                             agglomeration_size = 2^16)
+    levels = coarse_levels(grid, minimum_coarse_size, agglomeration_size)
     isempty(levels) && @warn "$(size(grid)) grid cannot be halved; the multigrid preconditioner reduces to ℓ1-Jacobi sweeps"
     scratch = Field{Center, Center, Nothing}(grid)
     return StressBalanceMultigridPreconditioner(levels, VelocityVector(grid), scratch, smoother, smoothing_sweeps, coarsest_sweeps)
@@ -83,17 +88,71 @@ struct Unchanged end
 coarsening_factor(::Halved) = 2
 coarsening_factor(::Unchanged) = 1
 
-coarsening(N, H, minimum_coarse_size) = ifelse(iseven(N) & (N ÷ 2 ≥ max(minimum_coarse_size, H)), Halved(), Unchanged())
-
-function coarse_levels(grid, minimum_coarse_size)
-    Nx, Ny, _ = size(grid)
-    Hx, Hy, _ = halo_size(grid)
-    return coarse_levels(grid, coarsening(Nx, Hx, minimum_coarse_size), coarsening(Ny, Hy, minimum_coarse_size), minimum_coarse_size)
+# A direction is halved only if every rank can halve its part.
+function coarsening(N, H, minimum_coarse_size, arch)
+    halvable = iseven(N) & (N ÷ 2 ≥ max(minimum_coarse_size, H))
+    return ifelse(all_reduce(min, Int(halvable), arch) == 1, Halved(), Unchanged())
 end
 
-coarse_levels(grid, ::Unchanged, ::Unchanged, minimum_coarse_size) = ()
+function coarse_levels(grid, minimum_coarse_size, agglomeration_size)
+    Nx, Ny, _ = size(grid)
+    Hx, Hy, _ = halo_size(grid)
+    arch = architecture(grid)
+    cx, cy = coarsening(Nx, Hx, minimum_coarse_size, arch), coarsening(Ny, Hy, minimum_coarse_size, arch)
+    Nxᵍ, Nyᵍ, _ = size(reconstruct_global_grid(grid))
+    serial_coarsening = (coarsening(Nxᵍ, Hx, minimum_coarse_size, CPU()), coarsening(Nyᵍ, Hy, minimum_coarse_size, CPU()))
+    gathered = ((cx, cy) != serial_coarsening) | small_enough_to_gather(arch, Nxᵍ * Nyᵍ, agglomeration_size)
+    gathered && return agglomeration(arch, grid, minimum_coarse_size)
+    return coarse_levels(grid, cx, cy, minimum_coarse_size, agglomeration_size)
+end
 
-function coarse_levels(grid, cx, cy, minimum_coarse_size)
+coarse_levels(grid, ::Unchanged, ::Unchanged, minimum_coarse_size, agglomeration_size) =
+    agglomeration(architecture(grid), grid, minimum_coarse_size)
+
+small_enough_to_gather(arch, N, agglomeration_size) = false
+small_enough_to_gather(::Distributed, N, agglomeration_size) = N ≤ agglomeration_size
+
+agglomeration(arch, grid, minimum_coarse_size) = ()
+agglomeration(::Distributed, grid, minimum_coarse_size) = (Agglomeration(grid, minimum_coarse_size),)
+
+"""
+$(TYPEDEF)
+
+Last level of a distributed `StressBalanceMultigridPreconditioner`: every rank gathers the level onto a serial copy of
+the global grid and continues the V-cycle there with serial `levels`, then takes back its own part. The coarse
+problem is solved redundantly on every rank, so only the gathers communicate.
+
+$(TYPEDFIELDS)
+"""
+struct Agglomeration{G, C, V, S, L}
+    "serial copy of the global grid of the level"
+    grid :: G
+    "`η̄H`, `η̄Hᶠᶠ`, `βᵘ` and `βᵛ` on `grid`"
+    coefficients :: C
+    "correction on `grid`"
+    x :: V
+    "right-hand side on `grid`"
+    b :: V
+    "residual workspace on `grid`"
+    q :: V
+    "line-solve workspace on `grid`"
+    scratch :: S
+    "serial coarse levels below `grid`"
+    levels :: L
+end
+
+function Agglomeration(grid, minimum_coarse_size)
+    global_grid = reconstruct_global_grid(grid)
+    coefficients = (η̄H = Field{Center, Center, Nothing}(global_grid),
+                    η̄Hᶠᶠ = Field{Face, Face, Nothing}(global_grid),
+                    βᵘ = Field{Face, Center, Nothing}(global_grid),
+                    βᵛ = Field{Center, Face, Nothing}(global_grid))
+    return Agglomeration(global_grid, coefficients, VelocityVector(global_grid), VelocityVector(global_grid),
+                         VelocityVector(global_grid), Field{Center, Center, Nothing}(global_grid),
+                         coarse_levels(global_grid, minimum_coarse_size, 0))
+end
+
+function coarse_levels(grid, cx, cy, minimum_coarse_size, agglomeration_size)
     coarse = coarsened_grid(grid, cx, cy)
     level = (grid = coarse,
              coarsening = (cx, cy),
@@ -105,18 +164,21 @@ function coarse_levels(grid, cx, cy, minimum_coarse_size)
              b = VelocityVector(coarse),
              q = VelocityVector(coarse),
              scratch = Field{Center, Center, Nothing}(coarse))
-    return (level, coarse_levels(coarse, minimum_coarse_size)...)
+    return (level, coarse_levels(coarse, minimum_coarse_size, agglomeration_size)...)
 end
 
 function coarsened_grid(grid, cx, cy)
-    cpu_grid = on_architecture(CPU(), grid)
-    Nx, Ny, _ = size(grid)
+    global_grid = on_architecture(CPU(), reconstruct_global_grid(grid))
+    Nx, Ny, _ = size(global_grid)
     Hx, Hy, _ = halo_size(grid)
-    TX, TY, _ = topology(grid)
+    TX, TY, _ = topology(global_grid)
     fx, fy = coarsening_factor(cx), coarsening_factor(cy)
-    x = [xnode(i, cpu_grid, Face()) for i in 1:fx:Nx+1]
-    y = [ynode(j, cpu_grid, Face()) for j in 1:fy:Ny+1]
-    return RectilinearGrid(architecture(grid), eltype(grid); size = (Nx ÷ fx, Ny ÷ fy), halo = (Hx, Hy), x, y, topology = (TX, TY, Flat))
+    x = [xnode(i, global_grid, Face()) for i in 1:fx:Nx+1]
+    y = [ynode(j, global_grid, Face()) for j in 1:fy:Ny+1]
+    coarse = RectilinearGrid(architecture(grid), eltype(grid); size = (Nx ÷ fx, Ny ÷ fy), halo = (Hx, Hy), x, y, topology = (TX, TY, Flat))
+    size(coarse, 1) * fx == size(grid, 1) && size(coarse, 2) * fy == size(grid, 2) ||
+        throw(ArgumentError("the coarse grid is not partitioned like $(size(grid)) grid; use equal partitions"))
+    return coarse
 end
 
 function precondition!(z::VelocityVector, P::StressBalanceMultigridPreconditioner, r::VelocityVector, η̄H, η̄Hᶠᶠ, βᵘ, βᵛ, args...)
@@ -133,6 +195,7 @@ function coarsen_coefficients!(levels::Tuple, η̄H, βᵘ, βᵛ)
     level = first(levels)
     grid = level.grid
     arch = architecture(grid)
+    fill_halo_regions!((βᵘ, βᵛ))
     launch!(arch, grid, :xyz, _coarsen_coefficients!, level.η̄H, level.βᵘ, level.βᵛ, η̄H, βᵘ, βᵛ, level.coarsening..., grid, η̄H.grid)
     fill_halo_regions!(level.η̄H)
     launch!(arch, grid, size(level.η̄Hᶠᶠ), _interpolate_to_corners!, level.η̄Hᶠᶠ, level.η̄H, grid)
@@ -140,23 +203,77 @@ function coarsen_coefficients!(levels::Tuple, η̄H, βᵘ, βᵛ)
     return coarsen_coefficients!(Base.tail(levels), level.η̄H, level.βᵘ, level.βᵛ)
 end
 
+function coarsen_coefficients!(levels::Tuple{<:Agglomeration}, η̄H, βᵘ, βᵛ)
+    agglomeration = first(levels)
+    coefficients = agglomeration.coefficients
+    grid = agglomeration.grid
+    foreach(gather!, (coefficients.η̄H, coefficients.βᵘ, coefficients.βᵛ), (η̄H, βᵘ, βᵛ))
+    launch!(architecture(grid), grid, size(coefficients.η̄Hᶠᶠ), _interpolate_to_corners!, coefficients.η̄Hᶠᶠ, coefficients.η̄H, grid)
+    fill_halo_regions!(coefficients.η̄Hᶠᶠ)
+    return coarsen_coefficients!(agglomeration.levels, coefficients.η̄H, coefficients.βᵘ, coefficients.βᵛ)
+end
+
+# Every rank adds the cells and faces it owns to a zeroed global field, so the sum over ranks assembles it.
+function gather!(global_field, local_field)
+    grid = local_field.grid
+    arch = architecture(grid)
+    fill!(global_field, 0)
+    launch!(arch, grid, size(local_field), _place_window!, global_field, local_field, window_offsets(grid)...)
+    sync_device!(arch)
+    all_reduce!(+, parent(global_field), arch)
+    fill_halo_regions!(global_field)
+    return nothing
+end
+
+function scatter!(local_field, global_field)
+    grid = local_field.grid
+    launch!(architecture(grid), grid, size(local_field), _take_window!, local_field, global_field, window_offsets(grid)...)
+    return nothing
+end
+
+# Equal partitions, so a rank's first cell follows `local_index - 1` parts of its size.
+function window_offsets(grid)
+    ri, rj, _ = architecture(grid).local_index
+    Nx, Ny, _ = size(grid)
+    return (ri - 1) * Nx, (rj - 1) * Ny
+end
+
+@kernel function _place_window!(global_field, local_field, I₀, J₀)
+    i, j, k = @index(Global, NTuple)
+    @inbounds global_field[I₀ + i, J₀ + j, k] = local_field[i, j, k]
+end
+
+@kernel function _take_window!(local_field, global_field, I₀, J₀)
+    i, j, k = @index(Global, NTuple)
+    @inbounds local_field[i, j, k] = global_field[I₀ + i, J₀ + j, k]
+end
+
 # `x ≈ A⁻¹ b` from a zero initial guess; `q` and `t` are workspace on the same grid.
 function v_cycle!(x, b, q, t, coefficients, ::Tuple{}, walls, P)
-    fill!(x, 0)
-    smooth!(x, b, q, t, coefficients, walls, P.smoother, P.coarsest_sweeps)
+    smooth_from_zero!(x, b, q, t, coefficients, walls, P.smoother, P.coarsest_sweeps)
+    return nothing
+end
+
+function v_cycle!(x, b, q, t, coefficients, levels::Tuple{<:Agglomeration}, walls, P)
+    agglomeration = first(levels)
+    foreach(gather!, (agglomeration.b.u, agglomeration.b.v), (b.u, b.v))
+    v_cycle!(agglomeration.x, agglomeration.b, agglomeration.q, agglomeration.scratch, agglomeration.coefficients,
+             agglomeration.levels, walls, P)
+    foreach(scatter!, (x.u, x.v), (agglomeration.x.u, agglomeration.x.v))
     return nothing
 end
 
 function v_cycle!(x, b, q, t, coefficients, levels::Tuple, walls, P)
     coarse = first(levels)
-    fill!(x, 0)
-    smooth!(x, b, q, t, coefficients, walls, P.smoother, P.smoothing_sweeps)
-    fill_halo_regions!(x)
+    smooth_from_zero!(x, b, q, t, coefficients, walls, P.smoother, P.smoothing_sweeps)
+    fill_velocity_halos!(x)
     ssa_operator!(q, x, coefficients.η̄H, coefficients.η̄Hᶠᶠ, coefficients.βᵘ, coefficients.βᵛ, walls)
     subtract!(q, b, q)
+    fill_velocity_halos!(q)
     restrict!(coarse.b, q, coarse.η̄H, coefficients.η̄H, coarse.coarsening)
     coarse_coefficients = (η̄H = coarse.η̄H, η̄Hᶠᶠ = coarse.η̄Hᶠᶠ, βᵘ = coarse.βᵘ, βᵛ = coarse.βᵛ)
     v_cycle!(coarse.x, coarse.b, coarse.q, coarse.scratch, coarse_coefficients, Base.tail(levels), walls, P)
+    fill_velocity_halos!(coarse.x)
     prolongate!(x, coarse.x, coefficients.η̄H, coarse.η̄H, coarse.coarsening)
     smooth!(x, b, q, t, coefficients, walls, P.smoother, P.smoothing_sweeps)
     return nothing
@@ -166,10 +283,27 @@ function smooth!(x, b, q, t, coefficients, walls, smoother, sweeps)
     (; η̄H, η̄Hᶠᶠ, βᵘ, βᵛ) = coefficients
     grid = η̄H.grid
     for _ in 1:sweeps
-        fill_halo_regions!(x)
+        fill_velocity_halos!(x)
         ssa_operator!(q, x, η̄H, η̄Hᶠᶠ, βᵘ, βᵛ, walls)
         relax!(x, b, q, t, η̄H, η̄Hᶠᶠ, βᵘ, βᵛ, walls, grid, smoother)
     end
+    return nothing
+end
+
+# Both components' messages are posted before either is waited on.
+function fill_velocity_halos!(x)
+    fill_halo_regions!(x; async = true)
+    synchronize_communication!((x.u, x.v))
+    return nothing
+end
+
+# From `x = 0` the first sweep needs neither a halo fill nor the operator, since `A x = 0`.
+function smooth_from_zero!(x, b, q, t, coefficients, walls, smoother, sweeps)
+    (; η̄H, η̄Hᶠᶠ, βᵘ, βᵛ) = coefficients
+    fill!(x, 0)
+    fill!(q, 0)
+    relax!(x, b, q, t, η̄H, η̄Hᶠᶠ, βᵘ, βᵛ, walls, η̄H.grid, smoother)
+    smooth!(x, b, q, t, coefficients, walls, smoother, sweeps - 1)
     return nothing
 end
 
@@ -259,25 +393,33 @@ end
 end
 
 # Fine faces `2I - 1 + a`, `a ∈ -1:1`, restrict onto coarse face `I` with weights 1/2, 1, 1/2; fine centers
-# `2J - 1 + b`, `b ∈ -1:2`, onto coarse center `J` with weights 1/4, 3/4, 3/4, 1/4, folded at `Bounded` edges.
-# An `Unchanged` direction transfers point to point.
+# `2J - 1 + b`, `b ∈ -1:2`, onto coarse center `J` with weights 1/4, 3/4, 3/4, 1/4, folded at `Closed` sides.
+# Across a `Connected` side the stencil reads the filled halo. An `Unchanged` direction transfers point to point.
 @inline restriction_offsets(::Face, ::Halved) = -1:1
 @inline restriction_offsets(::Center, ::Halved) = -1:2
 @inline restriction_offsets(ℓ, ::Unchanged) = 0:0
 
+@inline closed_left(::TwoSided{Closed}) = true
+@inline closed_left(topology) = false
+@inline closed_right(::TwoSided{<:Any, Closed}) = true
+@inline closed_right(topology) = false
+
 @inline restriction_index(I, a, N, ::Periodic, ℓ, ::Halved) = mod1(2I - 1 + a, N)
-@inline restriction_index(I, a, N, ::Bounded, ::Face, ::Halved) = max(2I - 1 + a, 1)
-@inline restriction_index(I, a, N, ::Bounded, ::Center, ::Halved) = clamp(2I - 1 + a, 1, N)
+@inline restriction_index(I, a, N, topology::TwoSided, ::Face, ::Halved) = ifelse(closed_left(topology), max(2I - 1 + a, 1), 2I - 1 + a)
+@inline restriction_index(I, a, N, topology::TwoSided, ::Center, ::Halved) =
+    clamp(2I - 1 + a, ifelse(closed_left(topology), 1, 0), ifelse(closed_right(topology), N, N + 1))
 @inline restriction_index(I, a, N, topology, ℓ, ::Unchanged) = I
 
 @inline restriction_weight(I, a, Nc, ::Periodic, ::Face, ::Halved, FT) = ifelse(a == 0, one(FT), one(FT) / 2)
-@inline restriction_weight(I, a, Nc, ::Bounded, ::Face, ::Halved, FT) = ifelse(2I - 1 + a < 1, zero(FT), restriction_weight(I, a, Nc, Periodic(), Face(), Halved(), FT))
+@inline restriction_weight(I, a, Nc, topology::TwoSided, ::Face, ::Halved, FT) =
+    ifelse(closed_left(topology) & (2I - 1 + a < 1), zero(FT), restriction_weight(I, a, Nc, Periodic(), Face(), Halved(), FT))
 @inline restriction_weight(I, a, Nc, ::Periodic, ::Center, ::Halved, FT) = ifelse((a == 0) | (a == 1), 3 * one(FT) / 4, one(FT) / 4)
 @inline restriction_weight(I, a, Nc, topology, ℓ, ::Unchanged, FT) = one(FT)
 
-@inline function restriction_weight(I, a, Nc, ::Bounded, ::Center, ::Halved, FT)
-    outside = ((I == 1) & (a == -1)) | ((I == Nc) & (a == 2))
-    folded = ((I == 1) & (a == 0)) | ((I == Nc) & (a == 1))
+@inline function restriction_weight(I, a, Nc, topology::TwoSided, ::Center, ::Halved, FT)
+    left, right = closed_left(topology) & (I == 1), closed_right(topology) & (I == Nc)
+    outside = (left & (a == -1)) | (right & (a == 2))
+    folded = (left & (a == 0)) | (right & (a == 1))
     w = restriction_weight(I, a, Nc, Periodic(), Center(), Halved(), FT) + ifelse(folded, one(FT) / 4, zero(FT))
     return ifelse(outside, zero(FT), w)
 end
@@ -299,10 +441,10 @@ end
 @inline parents(i, Nc, topology, ℓ, ::Unchanged, FT) = i, i, one(FT), zero(FT)
 
 @inline upper_face(I, Nc, ::Periodic) = mod1(I + 1, Nc)
-@inline upper_face(I, Nc, ::Bounded) = I + 1
+@inline upper_face(I, Nc, ::TwoSided) = I + 1
 
 @inline adjacent_center(I, Nc, ::Periodic) = mod1(I, Nc)
-@inline adjacent_center(I, Nc, ::Bounded) = clamp(I, 1, Nc)
+@inline adjacent_center(I, Nc, topology::TwoSided) = clamp(I, ifelse(closed_left(topology), 1, 0), ifelse(closed_right(topology), Nc, Nc + 1))
 
 @inline function restrict(I, J, k, ℓx, ℓy, cx, cy, coarse_grid, fine_grid, ϕ, args...)
     TX, TY, _ = topology(fine_grid)
