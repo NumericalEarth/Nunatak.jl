@@ -34,20 +34,21 @@ include("toy_problems.jl")
     include("test_model.jl")
 
     if arch isa CPU
-        include("test_enzyme.jl")
-        include("test_reactant.jl")
-
+        # The MPI ranks run while this process is alive, so they go before the memory-heavy AD tests.
         @testset "Distributed" begin
             test_file = joinpath(@__DIR__, "test_distributed.jl")
-            command = `$(mpiexec()) -n 4 $(Base.julia_cmd()) --project=$(Base.active_project()) $test_file`
+            command = `$(mpiexec()) -n 4 $(Base.julia_cmd()) --heap-size-hint=3G --project=$(Base.active_project()) $test_file`
             @test success(pipeline(command; stdout, stderr))
         end
 
         @testset "Distributed Enzyme" begin
             test_file = joinpath(@__DIR__, "test_distributed_enzyme.jl")
-            command = `$(mpiexec()) -n 4 $(Base.julia_cmd()) --project=$(Base.active_project()) $test_file`
+            command = `$(mpiexec()) -n 4 $(Base.julia_cmd()) --heap-size-hint=3G --project=$(Base.active_project()) $test_file`
             @test success(pipeline(command; stdout, stderr))
         end
+
+        include("test_enzyme.jl")
+        include("test_reactant.jl")
 
         @testset "Doctests" begin
             doctest(Nunatak; manual = false)
