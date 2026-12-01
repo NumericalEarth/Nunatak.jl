@@ -14,6 +14,7 @@ julia --project=. kleiner2015_a.jl
 julia --project=. kleiner2015_b.jl
 julia --project=. -e 'include("multigrid_scaling.jl"); multigrid_scaling()'
 julia --project=. -e 'include("calvingmip.jl"); foreach(calvingmip, 1:4); calvingmip_netcdf(2); calvingmip_netcdf(4)'
+julia --project=. square_shelf_triangle.jl
 ```
 
 `plot_benchmarks.jl` turns the CSV output into the figures on the documentation's validation pages.
@@ -38,6 +39,7 @@ fields as CSV files.
 | `kleiner2015_b.jl` | Steady polythermal slab, cold-temperate transition surface | Kleiner et al. (2015, The Cryosphere 9), experiment B |
 | `calvingmip.jl` | Circular and Thule domains: spin-ups behind a held front (Exp1, Exp3), prescribed front motion (Exp2, Exp4) | CalvingMIP, https://github.com/JRowanJordan/CalvingMIP/wiki |
 | `multigrid_scaling.jl` | CG iterations and time of one SSA solve with the diagonal and multigrid preconditioners, 8 km to 0.5 km | MISMIP+ bed, Asay-Davis et al. (2016, Geosci. Model Dev. 9) |
+| `square_shelf_triangle.jl` | Confined square ice shelf, SSA on P1 triangles at 50, 20 and 10 km | ISSM/DJUICE `test101`, velocities from DJUICE on the same meshes |
 
 EISMINT II experiment A after 200 kyr, intercomparison mean and range across ten models (Payne et al., 2000, Table 4):
 
@@ -55,3 +57,6 @@ the speeds as a range.
 `mismip_plus_streamice_reference.csv` holds volume, volume above flotation, grounded area and centerline grounding-line
 position for Ice0 and the four perturbation experiments from the MITgcm STREAMICE submission to Cornford et al. (2020),
 whose rate factor and Schoof sliding law `mismip_plus.jl` uses.
+
+`square_shelf_djuice_reference/` holds the meshes of DJUICE's `test101` and the velocities DJUICE computes on them
+(columns `x, y, H, ice base, boundary flag, vx, vy`, velocities in m/a), with the stress balance converged to a relative change of 10⁻⁸.

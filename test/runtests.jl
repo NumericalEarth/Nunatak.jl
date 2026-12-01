@@ -16,6 +16,7 @@ include("toy_problems.jl")
     include("test_sigma_grid.jl")
     include("test_conjugate_gradient.jl")
     include("test_triangle_mesh.jl")
+    include("test_triangle_stress_balance.jl")
     include("test_ssa_operator.jl")
     include("test_glen_viscosity.jl")
     include("test_friction.jl")
@@ -32,6 +33,7 @@ include("toy_problems.jl")
     include("test_till_effective_pressure.jl")
     include("test_rate_factor.jl")
     include("test_model.jl")
+    include("test_halo_adjoint.jl")
 
     if arch isa CPU
         # The MPI ranks run while this process is alive, so they go before the memory-heavy AD tests.
@@ -48,6 +50,7 @@ include("toy_problems.jl")
         end
 
         include("test_enzyme.jl")
+        include("test_triangle_enzyme.jl")
         include("test_reactant.jl")
 
         @testset "Doctests" begin

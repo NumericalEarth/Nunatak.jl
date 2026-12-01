@@ -4,15 +4,20 @@ using Nunatak
 using Nunatak: VelocityVector, VelocityConjugateGradientSolver, PicardIteration, Convergence
 using Nunatak: axpy!, subtract!, vector_dot!, time_steps!
 using Nunatak: overwritten_coefficients
-using Nunatak: GlenFlowLaw, ArrheniusRateFactor
+using Nunatak: GlenFlowLaw, ArrheniusRateFactor, MeshField
 using Nunatak.Oceananigans: prognostic_state, restore_prognostic_state!, time_step!
 using Nunatak.Oceananigans: Field
 using Nunatak.Oceananigans.BoundaryConditions: fill_halo_regions!
-using Nunatak.Oceananigans.Grids: halo_size
-using Nunatak.Oceananigans.Utils: sync_device!
-using Nunatak.Oceananigans.BoundaryConditions: DistributedFillHalo, West, East, South, North, WestAndEast, SouthAndNorth
+using Nunatak.Oceananigans.BoundaryConditions: BoundaryCondition, FBC, PBC, NormalFlow, PeriodicFillHalo, DistributedFillHalo,
+                                               fills_halo, get_boundary_kernels, permute_boundary_conditions,
+                                               West, East, South, North, Bottom, Top, WestAndEast, SouthAndNorth, BottomAndTop
 using Nunatak.Oceananigans.DistributedComputations: MPI, OneDBuffer, TwoDBuffer, mpi_communicator,
                                                     distributed_fill_halo_event!, fill_corners!, wait_for_messages!
+using Nunatak.Oceananigans.Fields: fill_halo_group!, instantiated_location
+using Nunatak.Oceananigans.Grids: AbstractGrid, halo_size, offset_data
+using Nunatak.Oceananigans.Architectures: CPU, GPU
+using Nunatak.Oceananigans.Utils: sync_device!
+using KernelAbstractions: Kernel, @kernel, @index
 using Enzyme
 using Enzyme.EnzymeRules
 using Enzyme.EnzymeCore: Annotation
@@ -56,10 +61,11 @@ end
 
 # The cells the solver updates; outer wall faces of `Bounded` grids are boundary values.
 solved_cells(f) = view(parent(f), f.grid.Hx .+ (1:f.grid.Nx), f.grid.Hy .+ (1:f.grid.Ny), :)
+solved_cells(f::MeshField) = parent(f)
 
 # Later Picard iterations and time steps overwrite the coefficients and the Arrhenius rate factor,
 # so the reverse pass needs their values at solve time.
-function snapshot(a::Field)
+function snapshot(a::Union{Field, MeshField})
     c = similar(a)
     parent(c) .= parent(a)
     return c
@@ -345,6 +351,146 @@ function EnzymeRules.reverse(config, func::Const{typeof(picard_solve!)}, ::Type{
     zero_shadow!(shadow(x))
 
     return (nothing, nothing, nothing, nothing, nothing, map(a -> nothing, args)...)
+end
+
+#####
+##### Halo filling on serial grids
+#####
+
+# The forward fill copies interior values into halos, so its adjoint adds halo shadows back onto their sources and
+# zeroes the halos. Each side is reversed with a kernel launched on the forward kernel's index range.
+
+const SerialField = Field{<:Any, <:Any, <:Any, <:Any, <:AbstractGrid{<:Any, <:Any, <:Any, <:Any, <:Union{CPU, GPU}}}
+const ImpenetrableBC = BoundaryCondition{<:NormalFlow{Nothing}, <:Union{Nothing, Number}}
+
+has_halo_adjoint(bc) = false
+has_halo_adjoint(::Union{Nothing, Missing, FBC, PBC, ImpenetrableBC}) = true
+
+single_sides(::WestAndEast) = (West(), East())
+single_sides(::SouthAndNorth) = (South(), North())
+single_sides(::BottomAndTop) = (Bottom(), Top())
+single_sides(side) = (side,)
+
+# Halo cell and the interior cell copied into it by a flux (zero-gradient) fill.
+@inline flux_fill_cells(::West, i₁, i₂, grid) = (0, i₁, i₂), (1, i₁, i₂)
+@inline flux_fill_cells(::East, i₁, i₂, grid) = (grid.Nx + 1, i₁, i₂), (grid.Nx, i₁, i₂)
+@inline flux_fill_cells(::South, i₁, i₂, grid) = (i₁, 0, i₂), (i₁, 1, i₂)
+@inline flux_fill_cells(::North, i₁, i₂, grid) = (i₁, grid.Ny + 1, i₂), (i₁, grid.Ny, i₂)
+@inline flux_fill_cells(::Bottom, i₁, i₂, grid) = (i₁, i₂, 0), (i₁, i₂, 1)
+@inline flux_fill_cells(::Top, i₁, i₂, grid) = (i₁, i₂, grid.Nz + 1), (i₁, i₂, grid.Nz)
+
+# Boundary face set by a normal-flow fill.
+@inline normal_flow_cell(::West, i₁, i₂, grid) = (1, i₁, i₂)
+@inline normal_flow_cell(::East, i₁, i₂, grid) = (grid.Nx + 1, i₁, i₂)
+@inline normal_flow_cell(::South, i₁, i₂, grid) = (i₁, 1, i₂)
+@inline normal_flow_cell(::North, i₁, i₂, grid) = (i₁, grid.Ny + 1, i₂)
+@inline normal_flow_cell(::Bottom, i₁, i₂, grid) = (i₁, i₂, 1)
+@inline normal_flow_cell(::Top, i₁, i₂, grid) = (i₁, i₂, grid.Nz + 1)
+
+@inline adjoint_fill_side!(c̄, side, bc::Union{Nothing, Missing}, i₁, i₂, grid) = nothing
+@inline adjoint_fill_side!(c̄, side, bc::ImpenetrableBC, i₁, i₂, grid) = @inbounds c̄[normal_flow_cell(side, i₁, i₂, grid)...] = zero(eltype(c̄))
+
+@inline function adjoint_fill_side!(c̄, side, bc::FBC, i₁, i₂, grid)
+    halo, interior = flux_fill_cells(side, i₁, i₂, grid)
+    @inbounds begin
+        c̄ʰ = c̄[halo...]
+        c̄[halo...] = zero(c̄ʰ)
+        c̄[interior...] += c̄ʰ
+    end
+    return nothing
+end
+
+@inline adjoint_fill_sides!(c̄, sides::Tuple{Any}, bcs, i₁, i₂, grid) = adjoint_fill_side!(c̄, sides[1], bcs[1], i₁, i₂, grid)
+
+@inline function adjoint_fill_sides!(c̄, sides::Tuple{Any, Any}, bcs, i₁, i₂, grid)
+    adjoint_fill_side!(c̄, sides[2], bcs[2], i₁, i₂, grid)
+    adjoint_fill_side!(c̄, sides[1], bcs[1], i₁, i₂, grid)
+    return nothing
+end
+
+@kernel function _adjoint_fill_halo_event!(c̄, sides, bcs, grid)
+    i₁, i₂ = @index(Global, NTuple)
+    adjoint_fill_sides!(c̄, sides, bcs, i₁, i₂, grid)
+end
+
+@inline periodic_cell(::WestAndEast, n, i₁, i₂) = (n, i₁, i₂)
+@inline periodic_cell(::SouthAndNorth, n, i₁, i₂) = (i₁, n, i₂)
+@inline periodic_cell(::BottomAndTop, n, i₁, i₂) = (i₁, i₂, n)
+
+@inline function adjoint_copy!(p̄, destination, source)
+    @inbounds begin
+        p̄ᵈ = p̄[destination...]
+        p̄[destination...] = zero(p̄ᵈ)
+        p̄[source...] += p̄ᵈ
+    end
+    return nothing
+end
+
+# Reverse of the forward loop over i = 1:H, which fills the first halo and then the second.
+@kernel function _adjoint_fill_periodic_halo_event!(c̄, side, ::Val{N}, ::Val{H}) where {N, H}
+    i₁, i₂ = @index(Global, NTuple)
+    p̄ = parent(c̄)
+    for i in H:-1:1
+        adjoint_copy!(p̄, periodic_cell(side, N + H + i, i₁, i₂), periodic_cell(side, H + i, i₁, i₂))
+        adjoint_copy!(p̄, periodic_cell(side, i, i₁, i₂), periodic_cell(side, N + i, i₁, i₂))
+    end
+end
+
+adjoint_fill_halo_event!(c̄, ::Nothing, side, bcs, grid, fill_normal_flow_bcs) = nothing
+
+function adjoint_fill_halo_event!(c̄, pfh::PeriodicFillHalo{K, N, H}, side, bcs, grid, fill_normal_flow_bcs) where {K, N, H}
+    adjoint! = similar(pfh.kernel, _adjoint_fill_periodic_halo_event!(pfh.kernel.backend).f)
+    adjoint!(c̄, side, Val(N), Val(H))
+    return nothing
+end
+
+function adjoint_fill_halo_event!(c̄, kernel!::Kernel, side, bcs, grid, fill_normal_flow_bcs)
+    any(bc -> fills_halo(bc, fill_normal_flow_bcs), bcs) || return nothing
+    all(has_halo_adjoint, bcs) || throw(ArgumentError("no adjoint for halo filling with boundary conditions $bcs"))
+    adjoint! = similar(kernel!, _adjoint_fill_halo_event!(kernel!.backend).f)
+    adjoint!(c̄, single_sides(side), bcs, grid)
+    return nothing
+end
+
+adjoint_fill_halo_events!(c̄, ::Nothing, field, fill_normal_flow_bcs) = nothing
+
+function adjoint_fill_halo_events!(c̄, boundary_conditions, field, fill_normal_flow_bcs)
+    loc = instantiated_location(field)
+    sides, _ = permute_boundary_conditions(boundary_conditions)
+    kernels!, bcs = get_boundary_kernels(boundary_conditions, field.data, field.grid, loc, field.indices)
+    foreach(reverse(sides), reverse(values(kernels!)), reverse(values(bcs))) do side, kernel!, side_bcs
+        adjoint_fill_halo_event!(c̄, kernel!, side, side_bcs, field.grid, fill_normal_flow_bcs)
+    end
+    return nothing
+end
+
+adjoint_fill_halo_regions!(field, ::Nothing; kwargs...) = nothing
+
+function adjoint_fill_halo_regions!(field, f̄; fill_normal_flow_bcs = true, kwargs...)
+    c̄ = offset_data(parent(f̄.data), field.grid, instantiated_location(field), field.indices)
+    adjoint_fill_halo_events!(c̄, field.boundary_conditions, field, fill_normal_flow_bcs)
+    return nothing
+end
+
+adjoint_fill_halo_regions!(fields::Tuple, f̄::Tuple; kwargs...) =
+    foreach((field, shadow_field) -> adjoint_fill_halo_regions!(field, shadow_field; kwargs...), fields, f̄)
+
+field_shadow(::Const) = nothing
+field_shadow(a::Shadowed) = shadow(a)
+
+const HaloFill = Union{Const{typeof(fill_halo_regions!)}, Const{typeof(fill_halo_group!)}}
+const FilledFields = Union{Annotation{<:SerialField}, Annotation{<:Tuple{Vararg{SerialField}}}}
+
+function EnzymeRules.augmented_primal(config, func::HaloFill, ::Type{RT}, fields::FilledFields, args::Annotation...;
+                                      kwargs...) where RT
+    func.val(fields.val, map(a -> a.val, args)...; kwargs...)
+    return EnzymeRules.AugmentedReturn(nothing, nothing, nothing)
+end
+
+function EnzymeRules.reverse(config, func::HaloFill, ::Type{RT}, tape, fields::FilledFields, args::Annotation...;
+                             kwargs...) where RT
+    adjoint_fill_halo_regions!(fields.val, field_shadow(fields); kwargs...)
+    return ntuple(_ -> nothing, 1 + length(args))
 end
 
 # prognostic_state aliases the fields on the CPU, so checkpoints are copies.
