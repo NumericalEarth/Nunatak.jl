@@ -150,6 +150,8 @@ function ice_cap_velocity_cost(model, H₀)
     return sum_of_squares(model.velocities.u) + sum_of_squares(model.velocities.v)
 end
 
+velocity_sum_of_squares(model) = sum_of_squares(model.velocities.u) + sum_of_squares(model.velocities.v)
+
 # One eigencalving step from the front `(H, μ, Hʳ)`.
 function calving_cost(model, front₀, Δt)
     H₀, μ₀, Hʳ₀ = front₀
@@ -377,6 +379,25 @@ end
         for (diagonal, multigrid) in zip(gradients...)
             @info "Multigrid vs diagonal preconditioner SSA adjoint" maximum(abs, multigrid .- diagonal) / maximum(abs, diagonal)
             @test multigrid ≈ diagonal rtol = 1e-8
+        end
+    end
+
+    @testset "Stress-balance gradient from adjoint Picard steps ($Npicard Picard iterations)" for Npicard in (1, 3)
+        model = ridge_model(FixedIterations(Npicard))
+        H₀ = deepcopy(model.geometry.H)
+        dH₀, dmodel = Enzyme.make_zero(H₀), Enzyme.make_zero(model)
+        autodiff(set_runtime_activity(Reverse), ice_cap_velocity_cost, Active, Duplicated(model, dmodel), Duplicated(H₀, dH₀))
+
+        adjoint = ridge_model(FixedIterations(Npicard))
+        fill!(adjoint.velocities.u, 0)
+        fill!(adjoint.velocities.v, 0)
+        dadjoint = Enzyme.make_zero(adjoint)
+        J = stress_balance_gradient!(dadjoint, velocity_sum_of_squares, adjoint)
+        @test J ≈ ice_cap_velocity_cost(model, H₀) rtol = 1e-12
+        for (rules, steps) in ((dH₀, dadjoint.geometry.H), (dmodel.friction.coefficient, dadjoint.friction.coefficient))
+            a, b = Array(interior(rules)), Array(interior(steps))
+            @info "Adjoint Picard steps vs Enzyme rules" Npicard maximum(abs, a .- b) / maximum(abs, a)
+            @test a ≈ b rtol = 1e-10
         end
     end
 

@@ -19,6 +19,13 @@ function reactant_test_shelf(arch)
     return model
 end
 
+reactant_velocity_cost(model) = sum(abs2, interior(model.velocities.u)) + sum(abs2, interior(model.velocities.v))
+
+function reactant_velocity_gradient!(dmodel, model, workspace)
+    stress_balance_gradient!(dmodel, reactant_velocity_cost, model, workspace)
+    return nothing
+end
+
 relative_difference(a, b) = maximum(abs, Array(interior(a)) - Array(interior(b))) / maximum(abs, Array(interior(a)))
 
 @testset "Reactant" begin
@@ -39,4 +46,16 @@ relative_difference(a, b) = maximum(abs, Array(interior(a)) - Array(interior(b))
     time_step!(cpu, Δt)
     @test relative_difference(cpu.geometry.H, traced.geometry.H) < 1e-10
     @test relative_difference(cpu.velocities.u, traced.velocities.u) < 1e-10
+
+    @testset "Stress-balance gradient from adjoint Picard steps" begin
+        cpu = reactant_test_shelf(CPU())
+        traced = reactant_test_shelf(ReactantState())
+        dcpu, dtraced = Enzyme.make_zero(cpu), Enzyme.make_zero(traced)
+        stress_balance_gradient!(dcpu, reactant_velocity_cost, cpu)
+        workspace = stress_balance_gradient_workspace(traced)
+        gradient! = @compile raise = true raise_first = true sync = true reactant_velocity_gradient!(dtraced, traced, workspace)
+        gradient!(dtraced, traced, workspace)
+        @test relative_difference(dcpu.geometry.H, dtraced.geometry.H) < 1e-10
+        @test relative_difference(dcpu.friction.coefficient, dtraced.friction.coefficient) < 1e-10
+    end
 end

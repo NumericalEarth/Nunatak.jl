@@ -14,7 +14,7 @@ export VelocityVector, VelocityConjugateGradientSolver, JacobiPreconditioner, St
        StressBalanceMultigridPreconditioner, PointJacobi, LineJacobi
 export Convergence, FixedIterations, PicardIteration
 export solve!, adjoint_solve!, precondition!, picard_solve!
-export checkpointed_gradient!
+export checkpointed_gradient!, stress_balance_gradient!, stress_balance_gradient_workspace
 
 using Adapt
 using DocStringExtensions
