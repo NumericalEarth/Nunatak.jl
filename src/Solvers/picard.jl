@@ -6,14 +6,16 @@ viscosity and friction at the current velocity, solve the linear SPD problem, re
 
 With `Convergence`, reverse-mode AD differentiates the converged solution rather than the iterates:
 the adjoint is the fixed point of the adjoint of one Picard step (Christianson 1994), iterated to
-`adjoint_iteration_control`, so the tape holds the converged state only.
+`adjoint_iteration_control`, so the tape holds the converged state only. With `FixedIterations` and
+`adjoint_iteration_control = DampedRichardson()`, differentiable correction steps follow the Picard
+iterations for reverse modes that do not apply Nunatak's Enzyme rules (Reactant).
 
 $(TYPEDFIELDS)
 """
 struct PicardIteration{C, A, W}
     "`Convergence` or `FixedIterations`"
     iteration_control :: C
-    "`Convergence` of the fixed-point adjoint iteration, used when `iteration_control` is a `Convergence`"
+    "`Convergence` of the fixed-point adjoint iteration, or `DampedRichardson` correction steps"
     adjoint_iteration_control :: A
     "velocity from the previous Picard iterate"
     previous_velocity :: W
@@ -66,6 +68,52 @@ function picard_solve!(x, picard::PicardIteration{<:FixedIterations}, linear_sol
         solve!(x, linear_solver, b, args...)
     end
     return picard.iteration_control.iterations
+end
+
+function picard_solve!(x, picard::PicardIteration{<:FixedIterations, <:DampedRichardson}, linear_solver, update_coefficients!, b, args...)
+    fixed_picard = PicardIteration(picard.iteration_control, picard.iteration_control, picard.previous_velocity)
+    picard_solve!(x, fixed_picard, linear_solver, update_coefficients!, b, args...)
+    ignore_derivatives!(x)
+    correction = picard.adjoint_iteration_control
+    operation! = linear_solver.linear_operation!
+    P = linear_solver.preconditioner
+    r = linear_solver.residual
+    z = linear_solver.search_direction
+    q = linear_solver.operator_product
+
+    @trace mincut=true track_numbers=false for _ in 1:correction.iterations
+        update_coefficients!(x, args...)
+        update_preconditioner!(P, args...)
+        operation!(q, x, args...)
+        subtract!(r, b, q)
+        richardson_solve!(z, linear_solver, r, correction.inner_iterations, args...)
+        axpy!(correction.damping, z, x)
+    end
+
+    return picard.iteration_control.iterations
+end
+
+function ignore_derivatives!(x)
+    parent(x.u) .= EnzymeCore.ignore_derivatives(parent(x.u))
+    parent(x.v) .= EnzymeCore.ignore_derivatives(parent(x.v))
+    return nothing
+end
+
+# z ≈ A⁻¹ r from `iterations` steps z ← z + P (r − A z) starting at zero; linear in r, so differentiable.
+function richardson_solve!(z, linear_solver, r, iterations, args...)
+    operation! = linear_solver.linear_operation!
+    P = linear_solver.preconditioner
+    e = linear_solver.preconditioned_residual
+    q = linear_solver.operator_product
+    fill!(z, 0)
+    @trace mincut=true track_numbers=false for _ in 1:iterations
+        fill_halo_regions!(z)
+        operation!(q, z, args...)
+        subtract!(e, r, q)
+        precondition!(q, P, e, args...)
+        axpy!(one(eltype(z.u)), q, z)
+    end
+    return nothing
 end
 
 function picard_solve!(x, picard::PicardIteration{<:Convergence}, linear_solver, update_coefficients!, b, args...)

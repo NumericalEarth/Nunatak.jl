@@ -46,6 +46,11 @@ The adjoint of the stress balance is not obtained by taping the solver's iterati
   `adjoint_iteration_control`, so the tape holds only the converged state.
 - **Picard with `FixedIterations(N)`.** The trip count is fixed, so the iterations are differentiated as
   straight-line code, which also suits Reactant.
+- **Picard with `FixedIterations(N)` and `adjoint_iteration_control = DampedRichardson()`.** Reactant does not apply
+  the rules above, so the Picard solution is held without derivatives and differentiable correction steps
+  ``x \leftarrow x + \omega M (b - A(x) x)`` follow, with ``M`` a few preconditioned Richardson iterations.
+  The derivative of the corrected solution converges to that of the converged solution at about
+  ``\max(|1 - \omega a|, |1 - \omega b|)`` per step, for ``M J`` with spectrum in ``[a, b]``.
 
 The diagram shows which parts of a gradient Enzyme differentiates directly and where the custom rules take over.
 
