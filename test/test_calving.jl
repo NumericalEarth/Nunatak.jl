@@ -75,13 +75,11 @@ cpu_field(f) = Array(interior(f, :, :, 1))
         V₀ = ice_volume(model)
         advance_front!(model.masking, model, Δt)
         ε̇₀ = model.rheology.strain_rate_regularization
-        # Beyond the front `v` is zero, so the shear at the front cell is `-b y / 4Δx`; it closes the second
-        # principal direction from the fifth row on, and the north wall stops the spreading in the last.
-        rows = 1:Ny - 2
+        # The front is free slip, so the front cell carries no shear; the north wall stops the spreading in the last row.
+        rows = 1:Ny - 1
         f = map(rows) do j
             y = (j - 1 / 2) * Δx
-            ε̇xy = -b * y / 4Δx
-            r = sqrt(((a - b) / 2)^2 + ε̇xy^2 + ε̇₀^2)
+            r = sqrt(((a - b) / 2)^2 + ε̇₀^2)
             c = K * max((a + b) / 2 + r, 0) * max((a + b) / 2 - r, 0)
             # The east face is projected across the flow.
             ū, v̄ = a * (Nfull - 1 / 2) * Δx, b * y
@@ -90,7 +88,7 @@ cpu_field(f) = Array(interior(f, :, :, 1))
         H = cpu_field(model.geometry.H)
         @test all(0 .< f .< 1)
         @test H[Nfull, rows] ≈ H₀ .* (1 .- f)
-        @test H[Nfull, Ny - 1:Ny] == [H₀, H₀]
+        @test H[Nfull, Ny] == H₀
         @test all(cpu_field(model.geometry.ice_mask)[Nfull, rows] .== 0)
         @test all(cpu_field(model.geometry.front_thickness)[Nfull, rows] .≈ H₀)
         @test all(H[1:Nfull - 1, :] .== H₀)
