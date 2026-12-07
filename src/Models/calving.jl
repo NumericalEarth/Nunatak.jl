@@ -205,9 +205,14 @@ end
 
 # The larger face speed along each axis: a cell that filled after the velocity solve has no velocity on its
 # outer face, and the mean of its faces would halve its speed.
+@inline front_flow_x(i, j, k, grid, u, μ) =
+    max(abs(interior_u(i, j, k, grid, u, μ)), abs(interior_u(i+1, j, k, grid, u, μ)))
+@inline front_flow_y(i, j, k, grid, v, μ) =
+    max(abs(interior_v(i, j, k, grid, v, μ)), abs(interior_v(i, j+1, k, grid, v, μ)))
+
 @inline function front_flow_speed(i, j, k, grid, u, v, μ, ε̇₀)
-    ũ = max(abs(interior_u(i, j, k, grid, u, μ)), abs(interior_u(i+1, j, k, grid, u, μ)))
-    ṽ = max(abs(interior_v(i, j, k, grid, v, μ)), abs(interior_v(i, j+1, k, grid, v, μ)))
+    ũ = front_flow_x(i, j, k, grid, u, μ)
+    ṽ = front_flow_y(i, j, k, grid, v, μ)
     return sqrt(ũ^2 + ṽ^2 + (ε̇₀ * Δxᶜᶜᶜ(i, j, k, grid))^2)
 end
 
@@ -220,19 +225,22 @@ end
     return @inbounds (1 - φ[i, j, k]) * c
 end
 
-@inline neighbor_calving_rate(i, j, k, grid, law, μ, args...) =
-    ifelse(full_neighbor(i, j, k, grid, μ), calving_rate(i, j, k, grid, law, μ, args...), zero(grid))
+@inline neighbor_value(i, j, k, grid, μ, f, args...) =
+    ifelse(full_neighbor(i, j, k, grid, μ), f(i, j, k, grid, args...), zero(grid))
 
 @inline neighbor_count(i, j, k, grid, μ) = ifelse(full_neighbor(i, j, k, grid, μ), 1, 0)
 
-# A partial cell has no stress balance of its own: it takes the mean rate of its full neighbors.
-@inline function front_calving_rate(i, j, k, grid, law, μ, args...)
-    Σ = neighbor_calving_rate(i-1, j, k, grid, law, μ, args...) + neighbor_calving_rate(i+1, j, k, grid, law, μ, args...) +
-        neighbor_calving_rate(i, j-1, k, grid, law, μ, args...) + neighbor_calving_rate(i, j+1, k, grid, law, μ, args...)
+# A partial cell has no stress balance of its own: it takes the mean of `f` over its full neighbors.
+@inline function front_cell_value(i, j, k, grid, μ, f, args...)
+    Σ = neighbor_value(i-1, j, k, grid, μ, f, args...) + neighbor_value(i+1, j, k, grid, μ, f, args...) +
+        neighbor_value(i, j-1, k, grid, μ, f, args...) + neighbor_value(i, j+1, k, grid, μ, f, args...)
     n = neighbor_count(i-1, j, k, grid, μ) + neighbor_count(i+1, j, k, grid, μ) +
         neighbor_count(i, j-1, k, grid, μ) + neighbor_count(i, j+1, k, grid, μ)
-    return ifelse(full_cell(i, j, k, μ), calving_rate(i, j, k, grid, law, μ, args...), Σ / max(n, 1))
+    return ifelse(full_cell(i, j, k, μ), f(i, j, k, grid, args...), Σ / max(n, 1))
 end
+
+@inline front_calving_rate(i, j, k, grid, law, μ, args...) =
+    front_cell_value(i, j, k, grid, μ, calving_rate, law, μ, args...)
 
 #####
 ##### Fraction of a front cell removed in one step
