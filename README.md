@@ -2,8 +2,8 @@
 
 # Nunatak.jl
 
-[![CI](https://github.com/aklocker42/Nunatak.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/aklocker42/Nunatak.jl/actions/workflows/CI.yml)
-[![Documentation](https://img.shields.io/badge/docs-dev-blue.svg)](https://aklocker42.github.io/Nunatak.jl/dev/)
+[![CI](https://github.com/NumericalEarth/Nunatak.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/NumericalEarth/Nunatak.jl/actions/workflows/CI.yml)
+[![Documentation](https://img.shields.io/badge/docs-dev-blue.svg)](https://numericalearth.github.io/Nunatak.jl/dev/)
 
 Nunatak is a differentiable ice-sheet and ice-shelf model built on
 [Oceananigans.jl](https://github.com/CliMA/Oceananigans.jl). It runs on CPUs and GPUs, and Enzyme computes
@@ -31,7 +31,7 @@ Nunatak is not registered yet. Add it from its repository:
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/aklocker42/Nunatak.jl")
+Pkg.add("Nunatak")
 ```
 
 ## Example
