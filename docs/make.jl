@@ -52,7 +52,7 @@ end
 example_pages = literate_pages("examples", examples)
 benchmark_pages = literate_pages("benchmarks", benchmarks)
 
-format = DocumenterVitepress.MarkdownVitepress(repo = "github.com/aklocker42/Nunatak.jl",
+format = DocumenterVitepress.MarkdownVitepress(repo = "github.com/NumericalEarth/Nunatak.jl",
                                                devbranch = "main",
                                                devurl = "dev")
 
@@ -77,7 +77,7 @@ makedocs(sitename = "Nunatak.jl",
          doctest = false,
          checkdocs = :exports)
 
-DocumenterVitepress.deploydocs(repo = "github.com/aklocker42/Nunatak.jl.git",
+DocumenterVitepress.deploydocs(repo = "github.com/NumericalEarth/Nunatak.jl.git",
                                target = "build",
                                branch = "gh-pages",
                                devbranch = "main",
