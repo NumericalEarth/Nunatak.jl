@@ -45,3 +45,13 @@ flotation surface and grounded mask, computes the driving stress and runs the Pi
 `StressBalanceSolver(mesh)` selects the triangle operator. The example
 [An ice shelf in a bay on a triangle mesh](../literated/triangle_ice_shelf.md) walks through a complete solve,
 and the [validation page](../validation.md) compares the velocities with DJUICE on the same meshes.
+
+## Thickness transport
+
+The thickness lives at the nodes, and each node owns its median-dual cell: a third of the area of every element
+around it. Inside an element the cell of node ``i`` meets the cell of node ``j`` along the segment from the
+midpoint of edge ``ij`` to the centroid, whose outward normal times length is ``A_e (\nabla\phi_j - \nabla\phi_i)/3``.
+`compute_thickness_tendency!(G, H, velocities, a, m)` sums first-order upwind fluxes through these segments, with
+the velocity at the segment midpoint, and adds the surface mass balance minus the basal melt. Each segment is
+evaluated from both of its nodes with opposite signs, so volume is conserved to round-off without atomic
+operations. The boundary of the mesh is closed so far; time stepping on a mesh is not available yet.
