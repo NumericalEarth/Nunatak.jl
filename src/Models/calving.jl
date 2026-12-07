@@ -192,7 +192,7 @@ end
 @inline function calving_rate(i, j, k, grid, law::VonMisesCalving, μ, u, v, η̄H, H, φ, walls, n, ε̇₀, t)
     ε̇₁, ε̇₂ = principal_strain_rates(i, j, k, grid, u, v, μ, walls, ε̇₀)
     ε̃² = (max(ε̇₁, zero(grid))^2 + max(ε̇₂, zero(grid))^2) / 2
-    ε̇ₑ² = effective_strain_rate²(i, j, k, grid, u, v, walls) + ε̇₀^2
+    ε̇ₑ² = effective_strain_rate²(i, j, k, grid, u, v, walls, μ) + ε̇₀^2
     @inbounds begin
         Hᵢ = H[i, j, k]
         η̄ = η̄H[i, j, k] / ifelse(Hᵢ > 0, Hᵢ, one(grid))

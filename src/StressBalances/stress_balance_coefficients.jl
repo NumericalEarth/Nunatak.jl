@@ -10,7 +10,7 @@ after `x` is the one `ssa_operator!` takes, so this is the `update_coefficients!
 function update_stress_balance_coefficients!(x, η̄H, η̄Hᶠᶠ, βᵘ, βᵛ, ησ, F₂, H, rheology, friction, φᵘ, φᵛ, N, μ, walls)
     grid = H.grid
     fill_halo_regions!(x)
-    compute_viscosity!(ησ, rheology, x.u, x.v, walls)
+    compute_viscosity!(ησ, rheology, x.u, x.v, walls, μ)
     compute_column_integrals!(η̄H, F₂, ησ, H, μ)
     fill_halo_regions!(η̄H)
     launch!(architecture(grid), grid, size(η̄Hᶠᶠ), _interpolate_to_corners!, η̄Hᶠᶠ, η̄H, grid)
@@ -25,5 +25,5 @@ overwritten_coefficients(::typeof(update_stress_balance_coefficients!), η̄H, �
 
 @kernel function _interpolate_to_corners!(η̄Hᶠᶠ, η̄H, grid)
     i, j, k = @index(Global, NTuple)
-    @inbounds η̄Hᶠᶠ[i, j, k] = ℑxyᶠᶠᵃ(i, j, k, grid, η̄H)
+    @inbounds η̄Hᶠᶠ[i, j, k] = ifelse(front_corner(i, j, k, grid, η̄H), zero(grid), ℑxyᶠᶠᵃ(i, j, k, grid, η̄H))
 end

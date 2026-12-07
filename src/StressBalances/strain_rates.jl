@@ -11,22 +11,28 @@
 @inline wall_shear_factor(::FreeSlipWalls, grid) = zero(grid)
 @inline wall_shear_factor(::NoSlipWalls, grid) = 2 * one(grid)
 
+# The velocity beyond an ice front is not an unknown, so front corners carry no shear and the front is free slip.
+@inline front_corner(i, j, k, grid, ::Nothing = nothing) = false
+@inline front_corner(i, j, k, grid, μ) = @inbounds iszero(μ[i-1, j-1, k]) | iszero(μ[i, j-1, k]) | iszero(μ[i-1, j, k]) | iszero(μ[i, j, k])
+
 @inline function strain_rate_xy(i, j, k, grid, u, v, walls, args...)
     ε̇xy = (∂yᶠᶠᶜ(i, j, k, grid, interior_u, u, args...) + ∂xᶠᶠᶜ(i, j, k, grid, interior_v, v, args...)) / 2
+    ε̇xy = ifelse(front_corner(i, j, k, grid, args...), zero(grid), ε̇xy)
     return ifelse(peripheral_node(i, j, k, grid, Face(), Face(), Center()), wall_shear_factor(walls, grid) * ε̇xy, ε̇xy)
 end
 
-@inline strain_rate_xy²(i, j, k, grid, u, v, walls) = strain_rate_xy(i, j, k, grid, u, v, walls)^2
+@inline strain_rate_xy²(i, j, k, grid, u, v, walls, args...) = strain_rate_xy(i, j, k, grid, u, v, walls, args...)^2
 
 """
 $(TYPEDSIGNATURES)
 
 Square of the membrane effective strain rate at cell centers,
 `ε̇ₑ² = ε̇ₓₓ² + ε̇ᵧᵧ² + ε̇ₓₓ ε̇ᵧᵧ + ε̇ₓᵧ²`, with `ε̇ₓᵧ²` averaged from the cell corners under the wall condition `walls`.
+Given the ice mask `μ` in `args`, ice-free velocities are zero and corners at an ice front carry no shear.
 """
-@inline function effective_strain_rate²(i, j, k, grid, u, v, walls)
-    ε̇xx = strain_rate_xx(i, j, k, grid, u)
-    ε̇yy = strain_rate_yy(i, j, k, grid, v)
-    ε̇xy² = ℑxyᶜᶜᵃ(i, j, k, grid, strain_rate_xy², u, v, walls)
+@inline function effective_strain_rate²(i, j, k, grid, u, v, walls, args...)
+    ε̇xx = strain_rate_xx(i, j, k, grid, u, args...)
+    ε̇yy = strain_rate_yy(i, j, k, grid, v, args...)
+    ε̇xy² = ℑxyᶜᶜᵃ(i, j, k, grid, strain_rate_xy², u, v, walls, args...)
     return ε̇xx^2 + ε̇yy^2 + ε̇xx * ε̇yy + ε̇xy²
 end
