@@ -2,13 +2,14 @@ module NunatakEnzymeExt
 
 using Nunatak
 using Nunatak: VelocityVector, VelocityConjugateGradientSolver, PicardIteration, Convergence
-using Nunatak: axpy!, subtract!, vector_dot!, time_steps!
+using Nunatak: axpy!, subtract!, vector_dot!, time_steps!, zero_open_boundary_faces!
 using Nunatak: overwritten_coefficients
 using Nunatak: GlenFlowLaw, ArrheniusRateFactor, MeshField
 using Nunatak.Oceananigans: prognostic_state, restore_prognostic_state!, time_step!
 using Nunatak.Oceananigans: Field
+using Nunatak.Oceananigans.Fields: instantiated_location, new_data
 using Nunatak.Oceananigans.BoundaryConditions: fill_halo_regions!
-using Nunatak.Oceananigans.BoundaryConditions: BoundaryCondition, FBC, PBC, NormalFlow, PeriodicFillHalo, DistributedFillHalo,
+using Nunatak.Oceananigans.BoundaryConditions: BoundaryCondition, FBC, PBC, NormalFlow, Value, PeriodicFillHalo, DistributedFillHalo,
                                                fills_halo, get_boundary_kernels, permute_boundary_conditions,
                                                West, East, South, North, Bottom, Top, WestAndEast, SouthAndNorth, BottomAndTop
 using Nunatak.Oceananigans.DistributedComputations: MPI, OneDBuffer, TwoDBuffer, mpi_communicator,
@@ -38,20 +39,33 @@ duplicated(value, a::Shadowed) = Duplicated(value, shadow(a))
 const Solver = Union{Const{<:VelocityConjugateGradientSolver}, Duplicated{<:VelocityConjugateGradientSolver},
                      MixedDuplicated{<:VelocityConjugateGradientSolver}}
 
+# `similar` gives a field default boundary conditions; copies keep those of the original, open-side data included.
+function blank(f::Field, copy_conditions = identity)
+    loc = instantiated_location(f)
+    data = new_data(eltype(f.grid), f.grid, loc, f.indices)
+    return Field(loc, f.grid, data, copy_conditions(f.boundary_conditions), f.indices, f.operand, deepcopy(f.status))
+end
+
+blank(f::MeshField, copy_conditions = identity) = similar(f)
+blank(x::VelocityVector) = VelocityVector(blank(x.u), blank(x.v))
+
 # Enzyme can hand over a shadow whose data arrays have lost their offsets, so shadows are copied through `parent`
 # into a `template` that has them.
 function copy_vector(x, template = x)
-    y = similar(template)
+    y = blank(template)
     parent(y.u) .= parent(x.u)
     parent(y.v) .= parent(x.v)
     return y
 end
 
 function zeroed(x::VelocityVector)
-    y = similar(x)
+    y = blank(x)
     fill!(y, 0)
     return y
 end
+
+# The solver's own vectors carry homogeneous boundary conditions; the solution's carry the open-side boundary data.
+adjoint_vector(solver) = zeroed(solver.dot_workspace)
 
 function zero_shadow!(x̄::VelocityVector)
     parent(x̄.u) .= 0
@@ -66,12 +80,13 @@ solved_cells(f::MeshField) = parent(f)
 # Later Picard iterations and time steps overwrite the coefficients and the Arrhenius rate factor,
 # so the reverse pass needs their values at solve time.
 function snapshot(a::Union{Field, MeshField})
-    c = similar(a)
+    c = blank(a, deepcopy)
     parent(c) .= parent(a)
     return c
 end
 
 snapshot(a) = a
+snapshot(x::VelocityVector) = VelocityVector(snapshot(x.u), snapshot(x.v))
 snapshot(r::GlenFlowLaw) = GlenFlowLaw(snapshot(r.rate_factor), r.exponent, r.strain_rate_regularization)
 snapshot(r::ArrheniusRateFactor) = ArrheniusRateFactor(r.parameters, snapshot(r.field))
 
@@ -83,7 +98,7 @@ function EnzymeRules.augmented_primal(config, func::Const{typeof(solve!)}, ::Typ
     solve!(x.val, solver.val, b.val, map(a -> a.val, args)...)
     # The solver updates interiors only; ∂(A x)/∂p needs the halos of the solution.
     fill_halo_regions!(x.val)
-    tape = (copy_vector(x.val), map(a -> snapshot(a.val), args))
+    tape = (snapshot(x.val), map(a -> snapshot(a.val), args))
     primal = EnzymeRules.needs_primal(config) ? x.val : nothing
     x̄ = EnzymeRules.needs_shadow(config) ? shadow(x) : nothing
 
@@ -97,13 +112,15 @@ function EnzymeRules.reverse(config, func::Const{typeof(solve!)}, ::Type{RT}, ta
 
     solution, vals = tape
     x̄ = copy_vector(shadow(x), solution)
+    # Velocities on open boundary faces are boundary data; their adjoint is not part of the solve.
+    zero_open_boundary_faces!(x̄)
 
-    λ = zeroed(x̄)
+    λ = adjoint_vector(solver.val)
     adjoint_solve!(λ, solver.val, x̄, vals...)
 
     accumulate_right_hand_side_adjoint!(b, λ)
 
-    q = similar(x̄)
+    q = blank(x̄)
     q̄ = zeroed(x̄)
     axpy!(-1, λ, q̄)
     Enzyme.autodiff(set_runtime_activity(Reverse), Const(solver.val.linear_operation!), Const,
@@ -260,7 +277,7 @@ function picard_coefficient_step!(q, x, xᵖ, operation!, update_coefficients!, 
 end
 
 function picard_step_adjoint!(ȳ, q̄, λ, solution, operation!, update!, shadows)
-    q = similar(ȳ)
+    q = blank(ȳ)
     xᵖ = copy_vector(solution)
     fill!(q̄, 0)
     axpy!(-1, λ, q̄)
@@ -280,7 +297,7 @@ function EnzymeRules.augmented_primal(config, func::Const{typeof(picard_solve!)}
     vals = map(a -> a.val, args)
     iterations = picard_solve!(x.val, picard.val, linear_solver.val, update_coefficients!.val, b.val, vals...)
     fill_halo_regions!(x.val)
-    tape = (copy_vector(x.val), map(snapshot, vals))
+    tape = (snapshot(x.val), map(snapshot, vals))
     primal = EnzymeRules.needs_primal(config) ? iterations : nothing
 
     return EnzymeRules.AugmentedReturn(primal, nothing, tape)
@@ -303,11 +320,11 @@ function EnzymeRules.reverse(config, func::Const{typeof(picard_solve!)}, ::Type{
     s̄ = map(i -> copy(parent(shadow(args[i]))), state)
     sweep = map(zero, s̄)
 
-    λ = zeroed(x̄)
-    λ⁺ = zeroed(x̄)
-    ȳ = similar(x̄)
-    q̄ = similar(x̄)
-    r = similar(x̄)
+    λ = adjoint_vector(solver)
+    λ⁺ = adjoint_vector(solver)
+    ȳ = blank(x̄)
+    q̄ = blank(x̄)
+    r = adjoint_vector(solver)
     scratch = map(scratch_shadow, vals, args)
     control = picard.val.adjoint_iteration_control
     w = solver.dot_workspace
@@ -326,6 +343,7 @@ function EnzymeRules.reverse(config, func::Const{typeof(picard_solve!)}, ::Type{
         end
         copyto!(r, x̄)
         axpy!(1, ȳ, r)
+        zero_open_boundary_faces!(r)
         copyto!(λ⁺, λ)
         adjoint_solve!(λ⁺, solver, r, vals...)
         subtract!(r, λ⁺, λ)
@@ -361,10 +379,12 @@ end
 # zeroes the halos. Each side is reversed with a kernel launched on the forward kernel's index range.
 
 const SerialField = Field{<:Any, <:Any, <:Any, <:Any, <:AbstractGrid{<:Any, <:Any, <:Any, <:Any, <:Union{CPU, GPU}}}
-const ImpenetrableBC = BoundaryCondition{<:NormalFlow{Nothing}, <:Union{Nothing, Number}}
+# The boundary data of normal-flow and value conditions are constants; no adjoint is accumulated for them.
+const NormalFlowBC = BoundaryCondition{<:NormalFlow{Nothing}}
+const ValueBC = BoundaryCondition{<:Value}
 
 has_halo_adjoint(bc) = false
-has_halo_adjoint(::Union{Nothing, Missing, FBC, PBC, ImpenetrableBC}) = true
+has_halo_adjoint(::Union{Nothing, Missing, FBC, PBC, NormalFlowBC, ValueBC}) = true
 
 single_sides(::WestAndEast) = (West(), East())
 single_sides(::SouthAndNorth) = (South(), North())
@@ -388,7 +408,18 @@ single_sides(side) = (side,)
 @inline normal_flow_cell(::Top, i₁, i₂, grid) = (i₁, i₂, grid.Nz + 1)
 
 @inline adjoint_fill_side!(c̄, side, bc::Union{Nothing, Missing}, i₁, i₂, grid) = nothing
-@inline adjoint_fill_side!(c̄, side, bc::ImpenetrableBC, i₁, i₂, grid) = @inbounds c̄[normal_flow_cell(side, i₁, i₂, grid)...] = zero(eltype(c̄))
+@inline adjoint_fill_side!(c̄, side, bc::NormalFlowBC, i₁, i₂, grid) = @inbounds c̄[normal_flow_cell(side, i₁, i₂, grid)...] = zero(eltype(c̄))
+
+# The value fill sets the halo to 2g - c at the interior cell.
+@inline function adjoint_fill_side!(c̄, side, bc::ValueBC, i₁, i₂, grid)
+    halo, interior = flux_fill_cells(side, i₁, i₂, grid)
+    @inbounds begin
+        c̄ʰ = c̄[halo...]
+        c̄[halo...] = zero(c̄ʰ)
+        c̄[interior...] -= c̄ʰ
+    end
+    return nothing
+end
 
 @inline function adjoint_fill_side!(c̄, side, bc::FBC, i₁, i₂, grid)
     halo, interior = flux_fill_cells(side, i₁, i₂, grid)
