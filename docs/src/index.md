@@ -14,7 +14,7 @@ hero:
       link: /model/overview
     - theme: alt
       text: View on Github
-      link: https://github.com/aklocker42/Nunatak.jl
+      link: https://github.com/NumericalEarth/Nunatak.jl
     - theme: brand
       text: Validation
       link: /validation
@@ -61,7 +61,7 @@ Nunatak is not registered yet. Add it from its repository:
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/aklocker42/Nunatak.jl")
+Pkg.add("Nunatak")
 ```
 
 ## Example
