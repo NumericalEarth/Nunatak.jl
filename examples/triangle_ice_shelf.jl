@@ -14,7 +14,7 @@
 # ```julia
 # using Pkg
 # pkg"add Oceananigans, Triangulate, CairoMakie"
-# pkg"add https://github.com/aklocker42/Nunatak.jl"
+# pkg"add Nunatak"
 # ```
 
 using Oceananigans
