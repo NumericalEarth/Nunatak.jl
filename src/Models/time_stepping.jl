@@ -10,7 +10,8 @@ $(TYPEDSIGNATURES)
 One split Runge-Kutta stage of the mass balance ∂H/∂t + ∇⋅(ūH) = a − m:
 the tendency at the current stage is stored in the time stepper, then `H = H⁻ + Δτ G`, clipped at zero.
 The thickness added by the clip in the final stage is accumulated in `clipped_thickness`. After the final stage
-the calving front advances when the masking is a `PartialCellFront`; the final stage spans the whole step.
+the calving front advances when the masking is a `PartialCellFront` and the bed deforms under a
+`BedDeformation`; the final stage spans the whole step.
 """
 function rk_substep!(model::IceSheetModel, Δτ, callbacks)
     grid = model.grid
@@ -20,6 +21,7 @@ function rk_substep!(model::IceSheetModel, Δτ, callbacks)
     launch!(architecture(grid), grid, :xy, _thickness_substep!, model.geometry.H, model.geometry.clipped_thickness,
             model.timestepper.Ψ⁻.H, G, Δτ, final_stage)
     final_stage && advance_front!(model.masking, model, Δτ)
+    final_stage && deform_bed!(model.bed_deformation, model, Δτ)
     return nothing
 end
 

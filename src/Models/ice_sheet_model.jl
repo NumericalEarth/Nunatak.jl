@@ -6,7 +6,7 @@ fixed σ column for the vertical velocity structure.
 
 $(TYPEDFIELDS)
 """
-struct IceSheetModel{TS, Arch, G, SG, C, PC, SB, R, F, GR, MK, TH, U, GE, B, A, M, AU, VS, AD} <: AbstractModel{TS, Arch}
+struct IceSheetModel{TS, Arch, G, SG, C, PC, SB, R, F, GR, MK, TH, U, GE, B, BD, A, M, AU, VS, AD} <: AbstractModel{TS, Arch}
     "architecture"
     architecture :: Arch
     "horizontal grid (Flat in z)"
@@ -35,6 +35,8 @@ struct IceSheetModel{TS, Arch, G, SG, C, PC, SB, R, F, GR, MK, TH, U, GE, B, A, 
     geometry :: GE
     "bed elevation"
     bed :: B
+    "`BedDeformation` updating `bed` by glacial isostatic adjustment, or `nothing` for a fixed bed"
+    bed_deformation :: BD
     "surface mass balance (m s⁻¹ ice equivalent)"
     surface_mass_balance :: A
     "basal melt rate (m s⁻¹ ice equivalent, positive melts)"
@@ -88,6 +90,7 @@ function IceSheetModel(grid;
                        masking = SmoothIceMask(grid),
                        thermodynamics = nothing,
                        bed = 0,
+                       bed_deformation = nothing,
                        surface_mass_balance = 0,
                        basal_melt_rate = 0,
                        velocity_solver = default_velocity_solver(grid, rheology, stress_balance),
@@ -112,7 +115,7 @@ function IceSheetModel(grid;
     advection = materialize_advection(advection, grid)
 
     model = IceSheetModel(architecture(grid), grid, σgrid, clock, constants, stress_balance, rheology, friction,
-                          grounding, masking, thermodynamics, velocities, geometry, bed, surface_mass_balance,
+                          grounding, masking, thermodynamics, velocities, geometry, bed, bed_deformation, surface_mass_balance,
                           basal_melt_rate, auxiliary, velocity_solver, timestepper, advection)
 
     update_thermal_diagnostics!(model, thermodynamics)

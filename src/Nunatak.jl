@@ -8,6 +8,7 @@ export GlenFlowLaw, ArrheniusRateFactor
 export EnthalpyThermodynamics, TillEffectivePressure
 export WeertmanFriction, RegularizedCoulombFriction
 export SubgridGroundedFraction, IceSheetConstants, SmoothIceMask, PartialCellFront
+export BedDeformation, ViscousHalfSpace, RelaxedAsthenosphere
 export ThicknessThresholdCalving, EigenCalving, VonMisesCalving, FrontVelocityCalving, MaximumExtentCalving
 export StressBalanceSolver
 export VelocityVector, VelocityConjugateGradientSolver, JacobiPreconditioner, StressBalanceDiagonalPreconditioner,
@@ -87,6 +88,7 @@ include("Thermodynamics/strain_heating.jl")
 include("Thermodynamics/column_energy_solve.jl")
 include("Models/ice_sheet_fields.jl")
 include("Models/checkpointed_gradient.jl")
+include("Models/bed_deformation.jl")
 include("Models/ice_sheet_model.jl")
 include("Models/ice_sheet_model_methods.jl")
 include("Models/time_stepping.jl")

@@ -24,6 +24,7 @@ set_thickness!(model, ::Nothing) = nothing
 function set_thickness!(model, H)
     set!(model.geometry.H, H)
     initialize_front!(model.geometry, model.masking)
+    reset_bed_deformation!(model.bed_deformation, model)
     return nothing
 end
 
@@ -186,6 +187,7 @@ function prognostic_state(model::ISM)
             geometry = prognostic_state(model.geometry),
             velocities = prognostic_state(model.velocities),
             thermodynamics = prognostic_state(model.thermodynamics),
+            bed_deformation = prognostic_state(model.bed_deformation),
             timestepper = prognostic_state(model.timestepper))
 end
 
@@ -194,6 +196,8 @@ function restore_prognostic_state!(restored::ISM, from)
     restore_prognostic_state!(restored.geometry, from.geometry)
     restore_prognostic_state!(restored.velocities, from.velocities)
     restore_prognostic_state!(restored.thermodynamics, from.thermodynamics)
+    restore_prognostic_state!(restored.bed_deformation, get(from, :bed_deformation, nothing))
+    update_deformed_bed!(restored.bed, restored.bed_deformation)
     restore_prognostic_state!(restored.timestepper, from.timestepper)
     update_thermal_diagnostics!(restored, restored.thermodynamics)
     return restored
