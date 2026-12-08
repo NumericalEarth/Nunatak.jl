@@ -3,7 +3,7 @@ $(TYPEDEF)
 
 Jacobi preconditioner for `ssa_operator!` that evaluates the operator diagonal from the
 current coefficients at each application, so it stays consistent through Picard iterations
-without storage. Wall and ice-free rows, and rows with neither viscosity nor drag, have unit diagonal. The wall
+without storage. Wall, ice-free and open-boundary rows, and rows with neither viscosity nor drag, have unit diagonal. The wall
 condition among the trailing `args` sets the shear term at wall corners, as in `ssa_operator!`.
 """
 struct StressBalanceDiagonalPreconditioner end
@@ -33,14 +33,14 @@ end
     d = @inbounds Azᶠᶜᶜ(i, j, k, grid) * βᵘ[i, j, k] +
         x_normal_diagonal(i, j, k, grid, η̄H) + x_normal_diagonal(i-1, j, k, grid, η̄H) +
         x_shear_diagonal(i, j, k, grid, η̄Hᶠᶠ, walls) + x_shear_diagonal(i, j+1, k, grid, η̄Hᶠᶠ, walls)
-    return ifelse(inactiveᶠᶜᶜ(i, j, k, grid, η̄H) | iszero(d), one(grid), d)
+    return ifelse(excludedᶠᶜᶜ(i, j, k, grid, η̄H) | iszero(d), one(grid), d)
 end
 
 @inline function y_diagonal(i, j, k, grid, η̄H, η̄Hᶠᶠ, βᵛ, walls)
     d = @inbounds Azᶜᶠᶜ(i, j, k, grid) * βᵛ[i, j, k] +
         y_normal_diagonal(i, j, k, grid, η̄H) + y_normal_diagonal(i, j-1, k, grid, η̄H) +
         y_shear_diagonal(i, j, k, grid, η̄Hᶠᶠ, walls) + y_shear_diagonal(i+1, j, k, grid, η̄Hᶠᶠ, walls)
-    return ifelse(inactiveᶜᶠᶜ(i, j, k, grid, η̄H) | iszero(d), one(grid), d)
+    return ifelse(excludedᶜᶠᶜ(i, j, k, grid, η̄H) | iszero(d), one(grid), d)
 end
 
 @kernel function _x_diagonal_precondition!(zu, ru, η̄H, η̄Hᶠᶠ, βᵘ, walls, grid)

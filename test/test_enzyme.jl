@@ -366,6 +366,25 @@ end
         end
     end
 
+    @testset "Fixed-point SSA adjoint with open sides" begin
+        _, model = x_nesting_models(; exponent = 3, preconditioner = grid -> StressBalanceDiagonalPreconditioner())
+        H₀ = deepcopy(model.geometry.H)
+        dH₀, dmodel = Enzyme.make_zero(H₀), Enzyme.make_zero(model)
+        autodiff(set_runtime_activity(Reverse), ice_cap_velocity_cost, Active, Duplicated(model, dmodel), Duplicated(H₀, dH₀))
+
+        cost() = ice_cap_velocity_cost(model, H₀)
+        dC = dmodel.friction.coefficient
+        for (name, field, shadow, index) in (("H", H₀, dH₀, (1, 5)),
+                                             ("H", H₀, dH₀, (16, 9)),
+                                             ("C", model.friction.coefficient, dC, (2, 7)),
+                                             ("C", model.friction.coefficient, dC, (15, 12)))
+            fd = centered_difference(cost, field, index, 1e-4 * field[index..., 1])
+            ad = shadow[index..., 1]
+            @info "∂J/∂$name through converged SSA with open sides" index ad fd
+            @test abs(ad - fd) < 1e-5 * abs(fd)
+        end
+    end
+
     @testset "Fixed-point adjoint with the multigrid preconditioner" begin
         gradients = map((grid -> StressBalanceDiagonalPreconditioner(), StressBalanceMultigridPreconditioner)) do preconditioner
             model = ridge_model(Convergence(; reltol = 1e-12, maxiter = 300); preconditioner)
