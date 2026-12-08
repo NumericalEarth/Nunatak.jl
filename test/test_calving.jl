@@ -1,5 +1,4 @@
 using Nunatak: advance_front!
-using Oceananigans.Operators: Azᶜᶜᶜ
 
 # Floating channel of full cells up to `Nfull`, with open ocean beyond, under prescribed velocities.
 function calving_channel_model(calving; Nx = 12, Ny = 4, Δx = 1e3, H₀ = 100, Nfull = 4, bed = -500,
@@ -12,8 +11,6 @@ function calving_channel_model(calving; Nx = 12, Ny = 4, Δx = 1e3, H₀ = 100, 
     return model
 end
 
-calved_volume(model) = sum(Array(interior(model.masking.calved_thickness))) * Azᶜᶜᶜ(1, 1, 1, model.grid)
-ice_volume(model) = sum(Array(interior(model.geometry.H))) * Azᶜᶜᶜ(1, 1, 1, model.grid)
 cpu_field(f) = Array(interior(f, :, :, 1))
 
 @testset "Calving" begin

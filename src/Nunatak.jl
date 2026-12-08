@@ -15,6 +15,7 @@ export VelocityVector, VelocityConjugateGradientSolver, JacobiPreconditioner, St
 export Convergence, FixedIterations, PicardIteration
 export solve!, adjoint_solve!, precondition!, picard_solve!
 export checkpointed_gradient!
+export ice_volume, volume_above_flotation, grounded_area, floating_area, grounding_line_flux, calved_volume
 
 using Adapt
 using DocStringExtensions
@@ -89,6 +90,7 @@ include("Models/ice_sheet_fields.jl")
 include("Models/checkpointed_gradient.jl")
 include("Models/ice_sheet_model.jl")
 include("Models/ice_sheet_model_methods.jl")
+include("Models/ice_sheet_diagnostics.jl")
 include("Models/time_stepping.jl")
 
 end # module Nunatak
