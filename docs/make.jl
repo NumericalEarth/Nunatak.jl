@@ -9,7 +9,8 @@ bibliography = CitationBibliography(joinpath(@__DIR__, "src", "references.bib");
 examples = ["ice_cap" => "Growing an ice cap",
             "marine_ice_sheet" => "A marine ice sheet advancing into the ocean",
             "friction_inversion" => "Inverting for basal friction",
-            "triangle_ice_shelf" => "An ice shelf in a bay on a triangle mesh"]
+            "triangle_ice_shelf" => "An ice shelf in a bay on a triangle mesh",
+            "nested_ice_sheet" => "Nesting a regional model in a larger one"]
 
 benchmarks = ["halfar" => "Halfar dome",
               "eismint2_a" => "EISMINT II experiment A",

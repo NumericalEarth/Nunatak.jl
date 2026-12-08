@@ -12,7 +12,9 @@ DIVA passes `β / (1 + β F₂)`. Of the trailing `args` only the wall condition
 or `NoSlipWalls()`, is used and it is required, so the Picard coefficient update can share the argument list.
 
 Velocities on `Bounded` walls are impenetrable: their rows are the identity and they are
-excluded from the strain rates, so the wall values of `p` do not matter. The tangential condition
+excluded from the strain rates, so the wall values of `p` do not matter. On `Open` sides the normal velocity at the
+boundary face and the halo of the tangential velocity are boundary values set by the halo fill of `p`: they enter the
+strain rates, and the boundary-face rows are zero, so that a right-hand side that is zero there leaves them unchanged. The tangential condition
 sets the shear at wall corners. Velocity points with no stiffness on either side (`η̄H = 0`, ice free) are treated the
 same way, so the operator stays symmetric as the ice extent changes. Corners touching an ice-free cell carry no
 shear (`η̄Hᶠᶠ = 0`), so ice fronts are free slip.
@@ -84,7 +86,9 @@ end
     wallᵘ = inactiveᶠᶜᶜ(i, j, k, grid, η̄H)
     wallᵛ = inactiveᶜᶠᶜ(i, j, k, grid, η̄H)
     @inbounds begin
-        qu[i, j, k] = ifelse(wallᵘ, u[i, j, k], x_stress_balance(i, j, k, grid, u, v, η̄H, η̄Hᶠᶠ, βᵘ, walls))
-        qv[i, j, k] = ifelse(wallᵛ, v[i, j, k], y_stress_balance(i, j, k, grid, u, v, η̄H, η̄Hᶠᶠ, βᵛ, walls))
+        qu[i, j, k] = ifelse(open_faceᶠᶜᶜ(i, j, k, grid), zero(grid),
+                             ifelse(wallᵘ, u[i, j, k], x_stress_balance(i, j, k, grid, u, v, η̄H, η̄Hᶠᶠ, βᵘ, walls)))
+        qv[i, j, k] = ifelse(open_faceᶜᶠᶜ(i, j, k, grid), zero(grid),
+                             ifelse(wallᵛ, v[i, j, k], y_stress_balance(i, j, k, grid, u, v, η̄H, η̄Hᶠᶠ, βᵛ, walls)))
     end
 end

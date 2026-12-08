@@ -64,6 +64,11 @@ reconstructed. SSA is the special case ``F_2 = 0``. For uniform ``\eta``, ``\bar
 - **Side walls.** Velocities normal to `Bounded` walls vanish. The tangential condition is
   `side_walls = FreeSlipWalls()` (no shear stress at wall corners) or `NoSlipWalls()` (zero tangential velocity at
   the wall, imposed with a mirror ghost) in `DepthIntegrated(; side_walls)`.
+- **Open sides.** On a `TwoSided{Open, Open}` direction the velocities at the side are prescribed, for example from
+  a parent model: the normal velocity at the open face with a `NormalFlowBoundaryCondition` and the tangential
+  velocity at the side with a `ValueBoundaryCondition`, passed as `IceSheetModel(grid; boundary_conditions = (; u, v))`.
+  The open faces are not unknowns of the solve, and `boundary_conditions.H` sets the thickness at the side.
+  The defaults are zero velocity and zero thickness gradient.
 - **Calving fronts.** At a face with ice on one side only, the driving stress is replaced by the net front force
   ``\Delta \, g (\rho_i H^2 - \rho_w D^2) / 2`` of the ice cell, with ``D`` its depth below sea level, so the front
   feels the ocean pressure.

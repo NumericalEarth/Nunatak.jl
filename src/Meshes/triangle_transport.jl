@@ -1,0 +1,70 @@
+"""
+$(TYPEDSIGNATURES)
+
+Store in `G` the thickness tendency `-∇⋅(H u) + a - m` on the nodes of a `TriangleMesh`, with first-order
+upwind fluxes through the median-dual cells. The cell of node `i` holds a third of the area of each element
+around it (`mesh.node_area`); inside an element its boundary towards node `j` runs from the midpoint of the edge
+`ij` to the centroid, with outward normal times length `Aₑ (∇φⱼ - ∇φᵢ) / 3`. The flux through that segment is the
+P1 velocity at the segment's midpoint times this normal, times the thickness of the node the ice leaves. Each
+segment is evaluated from both of its nodes with opposite signs, so volume is conserved exactly. Edges on the
+boundary of the mesh carry no flux.
+
+`a` and `m` are `NodeField`s of the surface mass balance and the basal melt rate.
+
+```jldoctest
+julia> using Oceananigans, Nunatak
+
+julia> using Nunatak: compute_thickness_tendency!
+
+julia> mesh = TriangleMesh(CPU(); x = [0.0, 1.0, 1.0, 0.0], y = [0.0, 0.0, 1.0, 1.0], elements = [1 1; 2 3; 3 4]);
+
+julia> H, a, m, G = set!(NodeField(mesh), 1), NodeField(mesh), NodeField(mesh), NodeField(mesh);
+
+julia> velocities = VelocityVector(mesh); set!(velocities.u, 1);
+
+julia> interior(compute_thickness_tendency!(G, H, velocities, a, m)) # ice flowing in x piles up at the closed x = 1 side
+4-element Vector{Float64}:
+ -1.5
+  3.0
+  1.5
+ -3.0
+```
+"""
+function compute_thickness_tendency!(G::NodeField, H::NodeField, velocities, a::NodeField, m::NodeField)
+    mesh = H.mesh
+    launch!(architecture(mesh), mesh, length(mesh.x), _compute_triangle_thickness_tendency!,
+            G, H, velocities.u, velocities.v, a, m, mesh)
+    return G
+end
+
+# Upwind flux out of local node i of element e through the dual-cell segment towards local node j; k is the third node.
+@inline function segment_outflow(i, j, k, e, H, u, v, mesh)
+    @inbounds begin
+        nᵢ = mesh.elements[i, e]
+        nⱼ = mesh.elements[j, e]
+        nₖ = mesh.elements[k, e]
+        Sˣ = mesh.area[e] * (mesh.∂φ∂x[j, e] - mesh.∂φ∂x[i, e]) / 3
+        Sʸ = mesh.area[e] * (mesh.∂φ∂y[j, e] - mesh.∂φ∂y[i, e]) / 3
+        ũ = 5 * (u.data[nᵢ] + u.data[nⱼ]) / 12 + u.data[nₖ] / 6
+        ṽ = 5 * (v.data[nᵢ] + v.data[nⱼ]) / 12 + v.data[nₖ] / 6
+        q = Sˣ * ũ + Sʸ * ṽ
+        return q * ifelse(q > 0, H.data[nᵢ], H.data[nⱼ])
+    end
+end
+
+@inline function dual_cell_outflow(n, H, u, v, mesh)
+    F = zero(eltype(mesh.area))
+    @inbounds for position in mesh.node_element_offsets[n]:mesh.node_element_offsets[n+1]-1
+        e = mesh.node_elements[position]
+        i = mesh.node_local_index[position]
+        j = mod1(i + 1, 3)
+        k = mod1(i + 2, 3)
+        F += segment_outflow(i, j, k, e, H, u, v, mesh) + segment_outflow(i, k, j, e, H, u, v, mesh)
+    end
+    return F
+end
+
+@kernel function _compute_triangle_thickness_tendency!(G, H, u, v, a, m, mesh)
+    n = @index(Global, Linear)
+    @inbounds G.data[n] = - dual_cell_outflow(n, H, u, v, mesh) / mesh.node_area[n] + a.data[n] - m.data[n]
+end
