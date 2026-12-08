@@ -8,6 +8,7 @@ export GlenFlowLaw, ArrheniusRateFactor
 export EnthalpyThermodynamics, TillEffectivePressure
 export WeertmanFriction, RegularizedCoulombFriction
 export SubgridGroundedFraction, IceSheetConstants, SmoothIceMask, PartialCellFront
+export QuadraticBasalMelt, compute_basal_melt_rate!
 export ThicknessThresholdCalving, EigenCalving, VonMisesCalving, FrontVelocityCalving, MaximumExtentCalving
 export StressBalanceSolver
 export VelocityVector, VelocityConjugateGradientSolver, JacobiPreconditioner, StressBalanceDiagonalPreconditioner,
@@ -90,5 +91,6 @@ include("Models/checkpointed_gradient.jl")
 include("Models/ice_sheet_model.jl")
 include("Models/ice_sheet_model_methods.jl")
 include("Models/time_stepping.jl")
+include("BasalMelts/quadratic_basal_melt.jl")
 
 end # module Nunatak
