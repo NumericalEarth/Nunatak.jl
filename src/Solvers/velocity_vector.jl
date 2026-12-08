@@ -30,7 +30,47 @@ julia> size(x.u), size(x.v)
 ((4, 3, 1), (4, 4, 1))
 ```
 """
-VelocityVector(grid) = VelocityVector(Field{Face, Center, Nothing}(grid), Field{Center, Face, Nothing}(grid))
+VelocityVector(grid) = VelocityVector(Field{Face, Center, Nothing}(grid; boundary_conditions = velocity_boundary_conditions(grid, (Face(), Center(), nothing))),
+                                      Field{Center, Face, Nothing}(grid; boundary_conditions = velocity_boundary_conditions(grid, (Center(), Face(), nothing))))
+
+left_side(::TwoSided{L}) where L = L()
+left_side(topology) = nothing
+right_side(::TwoSided{<:Any, R}) where R = R()
+right_side(topology) = nothing
+
+open_side_condition(::DefaultBoundaryCondition, ::Open, ::Face, default) = NormalFlowBoundaryCondition(0)
+open_side_condition(::DefaultBoundaryCondition, ::Open, ::Center, default) = ValueBoundaryCondition(0)
+open_side_condition(::DefaultBoundaryCondition, side, ℓ, default) = default
+open_side_condition(bc, side, ℓ, default) = bc
+
+"""
+$(TYPEDSIGNATURES)
+
+Boundary conditions for a velocity component at `loc` on `grid`. The sides given in `bcs` are kept. On `Open` sides the
+velocities are boundary values, which default to zero: a `NormalFlowBoundaryCondition` for the normal component and a
+`ValueBoundaryCondition` for the tangential one. The other sides take the auxiliary-field defaults.
+
+```jldoctest
+julia> using Oceananigans, Nunatak
+
+julia> using Oceananigans.Grids: Open, TwoSided
+
+julia> grid = RectilinearGrid(size = (4, 3), x = (0, 1), y = (0, 1), topology = (TwoSided{Open, Open}, Bounded, Flat));
+
+julia> bcs = Nunatak.velocity_boundary_conditions(grid, (Center(), Face(), nothing));
+
+julia> bcs.west.condition, bcs.south
+(0.0, nothing)
+```
+"""
+function velocity_boundary_conditions(grid, loc, bcs = FieldBoundaryConditions())
+    x, y = topology(grid, 1)(), topology(grid, 2)()
+    west = open_side_condition(bcs.west, left_side(x), loc[1], default_auxiliary_bc(grid, Val(:west), loc))
+    east = open_side_condition(bcs.east, right_side(x), loc[1], default_auxiliary_bc(grid, Val(:east), loc))
+    south = open_side_condition(bcs.south, left_side(y), loc[2], default_auxiliary_bc(grid, Val(:south), loc))
+    north = open_side_condition(bcs.north, right_side(y), loc[2], default_auxiliary_bc(grid, Val(:north), loc))
+    return FieldBoundaryConditions(grid, loc; west, east, south, north)
+end
 
 Base.similar(x::VelocityVector) = VelocityVector(similar(x.u), similar(x.v))
 
@@ -135,6 +175,23 @@ end
 @kernel function _product!(w, x, y)
     i, j, k = @index(Global, NTuple)
     @inbounds w[i, j, k] = x[i, j, k] * y[i, j, k]
+end
+
+"""
+$(TYPEDSIGNATURES)
+
+Zero `x` on the faces of `Open` sides, whose velocities are boundary values, not unknowns.
+"""
+function zero_open_boundary_faces!(x::VelocityVector)
+    grid = x.u.grid
+    launch!(architecture(grid), grid, :xyz, _zero_open_boundary_faces!, x.u, x.v, grid)
+    return x
+end
+
+@kernel function _zero_open_boundary_faces!(u, v, grid)
+    i, j, k = @index(Global, NTuple)
+    @inbounds u[i, j, k] = ifelse(open_faceᶠᶜᶜ(i, j, k, grid), zero(grid), u[i, j, k])
+    @inbounds v[i, j, k] = ifelse(open_faceᶜᶠᶜ(i, j, k, grid), zero(grid), v[i, j, k])
 end
 
 LinearAlgebra.dot(x::VelocityVector, y::VelocityVector) = vector_dot!(VelocityVector(x.u.grid), x, y)

@@ -65,6 +65,11 @@ With `stress_balance = ShallowIce()` the velocities follow from the local surfac
 flux is the diffusive flux of Mahaffy (1976), and `friction` must be `nothing` or a `WeertmanFriction`.
 `cell_diffusion_timescale(model)` then bounds the stable explicit time step.
 
+`boundary_conditions` is a `NamedTuple` of `FieldBoundaryConditions` for the thickness `H` and the depth-averaged
+velocities `u`, `v`. On `Open` sides of the grid the velocities are boundary values, zero by default, set for example by
+a parent model through a `NormalFlowBoundaryCondition` for the normal component and a `ValueBoundaryCondition` for the
+tangential one; the stress balance is solved for the interior velocities only.
+
 ```jldoctest
 julia> using Oceananigans, Nunatak
 
@@ -92,13 +97,14 @@ function IceSheetModel(grid;
                        basal_melt_rate = 0,
                        velocity_solver = default_velocity_solver(grid, rheology, stress_balance),
                        advection = default_thickness_advection(grid, stress_balance),
-                       timestepper = :SplitRungeKutta3)
+                       timestepper = :SplitRungeKutta3,
+                       boundary_conditions = NamedTuple())
 
     validate_stress_balance(stress_balance, rheology, friction)
     validate_velocity_solver(stress_balance, velocity_solver)
     σgrid = SigmaGrid(grid; Nσ, bed_refinement)
-    velocities = ice_sheet_velocities(grid, σgrid)
-    geometry = ice_sheet_geometry(grid)
+    velocities = ice_sheet_velocities(grid, σgrid, boundary_conditions)
+    geometry = ice_sheet_geometry(grid, boundary_conditions)
     auxiliary = ice_sheet_auxiliary_fields(grid, σgrid)
 
     bed = parameter_field(grid, bed)

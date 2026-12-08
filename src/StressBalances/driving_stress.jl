@@ -108,7 +108,7 @@ end
 
 @kernel function _compute_x_driving_stress!(τu, H, s, μ, b, ρᵢ, ρw, g, grid)
     i, j, k = @index(Global, NTuple)
-    wall = inactiveᶠᶜᶜ(i, j, k, grid, μ)
+    wall = excludedᶠᶜᶜ(i, j, k, grid, μ)
     front, τᶠ = x_front_stress(i, j, k, grid, H, s, μ, ρᵢ, ρw, g)
     straddles, τᵍ = x_grounding_line_stress(i, j, k, grid, H, s, b, ρᵢ, ρw, g)
     τ = - Azᶠᶜᶜ(i, j, k, grid) * ρᵢ * g * ℑxᶠᵃᵃ(i, j, k, grid, H) * ∂xᶠᶜᶜ(i, j, k, grid, s)
@@ -117,7 +117,7 @@ end
 
 @kernel function _compute_y_driving_stress!(τv, H, s, μ, b, ρᵢ, ρw, g, grid)
     i, j, k = @index(Global, NTuple)
-    wall = inactiveᶜᶠᶜ(i, j, k, grid, μ)
+    wall = excludedᶜᶠᶜ(i, j, k, grid, μ)
     front, τᶠ = y_front_stress(i, j, k, grid, H, s, μ, ρᵢ, ρw, g)
     straddles, τᵍ = y_grounding_line_stress(i, j, k, grid, H, s, b, ρᵢ, ρw, g)
     τ = - Azᶜᶠᶜ(i, j, k, grid) * ρᵢ * g * ℑyᵃᶠᵃ(i, j, k, grid, H) * ∂yᶜᶠᶜ(i, j, k, grid, s)
