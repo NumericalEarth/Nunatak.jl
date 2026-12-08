@@ -78,11 +78,10 @@ cpu_field(f) = Array(interior(f, :, :, 1))
         # The front is free slip, so the front cell carries no shear; the north wall stops the spreading in the last row.
         rows = 1:Ny - 1
         f = map(rows) do j
-            y = (j - 1 / 2) * Δx
             r = sqrt(((a - b) / 2)^2 + ε̇₀^2)
             c = K * max((a + b) / 2 + r, 0) * max((a + b) / 2 - r, 0)
-            # The east face is projected across the flow.
-            ū, v̄ = a * (Nfull - 1 / 2) * Δx, b * y
+            # The east face is projected across the flow, taken as the larger face speed along each axis like the calving rate.
+            ū, v̄ = a * Nfull * Δx, b * j * Δx
             return min(1, c * Δt * ū / sqrt(ū^2 + v̄^2) / Δx)
         end
         H = cpu_field(model.geometry.H)

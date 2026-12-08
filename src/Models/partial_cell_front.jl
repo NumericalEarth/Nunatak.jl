@@ -339,9 +339,10 @@ end
 
 # The front length is that of the ocean faces projected across the flow, so calving at the ice speed cancels the
 # outflow through them; without flow it is the length of their vector sum, or their total where they cancel.
+# The flow direction is the one the calving rate uses, so a partial cell takes it from its full neighbors.
 @inline function front_length(i, j, k, grid, ℓʷ, ℓᵉ, ℓˢ, ℓⁿ, μ, u, v)
-    ū = abs(ℑxᶜᵃᵃ(i, j, k, grid, interior_u, u, μ))
-    v̄ = abs(ℑyᵃᶜᵃ(i, j, k, grid, interior_v, v, μ))
+    ū = front_cell_value(i, j, k, grid, μ, front_flow_x, u, μ)
+    v̄ = front_cell_value(i, j, k, grid, μ, front_flow_y, v, μ)
     speed = sqrt(ū^2 + v̄^2)
     ℓ² = (ℓᵉ - ℓʷ)^2 + (ℓⁿ - ℓˢ)^2
     ℓᵛ = ifelse(ℓ² > 0, sqrt(ifelse(ℓ² > 0, ℓ², one(grid))), ℓʷ + ℓᵉ + ℓˢ + ℓⁿ)
