@@ -9,7 +9,7 @@ and with 3/4–1/4 weights across it, and restriction is the transpose of prolon
 The smoother is ℓ1-Jacobi on points or, by default, on lines in `y`: each sweep solves the tridiagonal block of
 every line and adds the absolute couplings that leave it to the diagonal, so every sweep is convergent and the
 V-cycle is symmetric positive definite, as conjugate gradients require. Lines resolve the strong `y` coupling of
-cells stretched in `x` by semi-coarsening. Wall and ice-free
+cells stretched in `x` by semi-coarsening. Wall, ice-free and open-boundary
 velocity points are excluded from the transfers. The coarse coefficients are rebuilt at the start of every
 conjugate-gradient solve, so the preconditioner follows the coefficients through Picard iterations.
 
@@ -332,7 +332,7 @@ end
         4 * (η̄H[i, j, k] + η̄H[i-1, j, k]) +
         2 * (x_shear_diagonal(i, j, k, grid, η̄Hᶠᶠ, walls) + x_shear_diagonal(i, j+1, k, grid, η̄Hᶠᶠ, walls)) +
         2 * (corner_shear_factor(i, j, k, grid, walls) * η̄Hᶠᶠ[i, j, k] + corner_shear_factor(i, j+1, k, grid, walls) * η̄Hᶠᶠ[i, j+1, k])
-    return ifelse(inactiveᶠᶜᶜ(i, j, k, grid, η̄H) | iszero(s), one(grid), s)
+    return ifelse(excludedᶠᶜᶜ(i, j, k, grid, η̄H) | iszero(s), one(grid), s)
 end
 
 @inline function y_absolute_row_sum(i, j, k, grid, η̄H, η̄Hᶠᶠ, βᵛ, walls)
@@ -341,7 +341,7 @@ end
         4 * (η̄H[i, j, k] + η̄H[i, j-1, k]) +
         2 * (y_shear_diagonal(i, j, k, grid, η̄Hᶠᶠ, walls) + y_shear_diagonal(i+1, j, k, grid, η̄Hᶠᶠ, walls)) +
         2 * (corner_shear_factor(i, j, k, grid, walls) * η̄Hᶠᶠ[i, j, k] + corner_shear_factor(i+1, j, k, grid, walls) * η̄Hᶠᶠ[i+1, j, k])
-    return ifelse(inactiveᶜᶠᶜ(i, j, k, grid, η̄H) | iszero(s), one(grid), s)
+    return ifelse(excludedᶜᶠᶜ(i, j, k, grid, η̄H) | iszero(s), one(grid), s)
 end
 
 @kernel function _smooth!(xu, xv, bu, bv, qu, qv, η̄H, η̄Hᶠᶠ, βᵘ, βᵛ, walls, grid)
@@ -355,10 +355,10 @@ end
 # ℓ1-block Jacobi on y lines: the tridiagonal block of each line plus, on its diagonal, the absolute couplings
 # leaving the line, so `M ≥ A` as for point ℓ1-Jacobi. Couplings to inactive points are zero in the operator.
 @inline x_line_coupling(i, j, k, grid, η̄H, η̄Hᶠᶠ, βᵘ, walls) =
-    ifelse(inactiveᶠᶜᶜ(i, j-1, k, grid, η̄H) | inactiveᶠᶜᶜ(i, j, k, grid, η̄H), zero(grid), x_shear_diagonal(i, j, k, grid, η̄Hᶠᶠ, walls))
+    ifelse(excludedᶠᶜᶜ(i, j-1, k, grid, η̄H) | excludedᶠᶜᶜ(i, j, k, grid, η̄H), zero(grid), x_shear_diagonal(i, j, k, grid, η̄Hᶠᶠ, walls))
 
 @inline y_line_coupling(i, j, k, grid, η̄H, η̄Hᶠᶠ, βᵛ, walls) =
-    ifelse(inactiveᶜᶠᶜ(i, j-1, k, grid, η̄H) | inactiveᶜᶠᶜ(i, j, k, grid, η̄H), zero(grid), y_normal_diagonal(i, j-1, k, grid, η̄H))
+    ifelse(excludedᶜᶠᶜ(i, j-1, k, grid, η̄H) | excludedᶜᶠᶜ(i, j, k, grid, η̄H), zero(grid), y_normal_diagonal(i, j-1, k, grid, η̄H))
 
 # Thomas algorithm for `M δ = b - q` along `j`, with diagonal `s - cⱼ - cⱼ₊₁` and off-diagonals `-c`;
 # `t` keeps the eliminated upper diagonal and `q` the eliminated right-hand side.
@@ -393,15 +393,15 @@ end
 end
 
 # Fine faces `2I - 1 + a`, `a ∈ -1:1`, restrict onto coarse face `I` with weights 1/2, 1, 1/2; fine centers
-# `2J - 1 + b`, `b ∈ -1:2`, onto coarse center `J` with weights 1/4, 3/4, 3/4, 1/4, folded at `Closed` sides.
+# `2J - 1 + b`, `b ∈ -1:2`, onto coarse center `J` with weights 1/4, 3/4, 3/4, 1/4, folded at `Closed` and `Open` sides.
 # Across a `Connected` side the stencil reads the filled halo. An `Unchanged` direction transfers point to point.
 @inline restriction_offsets(::Face, ::Halved) = -1:1
 @inline restriction_offsets(::Center, ::Halved) = -1:2
 @inline restriction_offsets(ℓ, ::Unchanged) = 0:0
 
-@inline closed_left(::TwoSided{Closed}) = true
+@inline closed_left(::TwoSided{<:Union{Closed, Open}}) = true
 @inline closed_left(topology) = false
-@inline closed_right(::TwoSided{<:Any, Closed}) = true
+@inline closed_right(::TwoSided{<:Any, <:Union{Closed, Open}}) = true
 @inline closed_right(topology) = false
 
 @inline restriction_index(I, a, N, ::Periodic, ℓ, ::Halved) = mod1(2I - 1 + a, N)
@@ -488,15 +488,15 @@ end
 @kernel function _restrict!(bu, bv, ru, rv, η̄H, fine_η̄H, cx, cy, grid, fine_grid)
     I, J, k = @index(Global, NTuple)
     @inbounds begin
-        bu[I, J, k] = ifelse(inactiveᶠᶜᶜ(I, J, k, grid, η̄H), zero(grid), restrict(I, J, k, Face(), Center(), cx, cy, grid, fine_grid, interior_u, ru, fine_η̄H))
-        bv[I, J, k] = ifelse(inactiveᶜᶠᶜ(I, J, k, grid, η̄H), zero(grid), restrict(I, J, k, Center(), Face(), cx, cy, grid, fine_grid, interior_v, rv, fine_η̄H))
+        bu[I, J, k] = ifelse(excludedᶠᶜᶜ(I, J, k, grid, η̄H), zero(grid), restrict(I, J, k, Face(), Center(), cx, cy, grid, fine_grid, interior_u, ru, fine_η̄H))
+        bv[I, J, k] = ifelse(excludedᶜᶠᶜ(I, J, k, grid, η̄H), zero(grid), restrict(I, J, k, Center(), Face(), cx, cy, grid, fine_grid, interior_v, rv, fine_η̄H))
     end
 end
 
 @kernel function _prolongate!(xu, xv, cu, cv, η̄H, coarse_η̄H, cx, cy, grid, coarse_grid)
     i, j, k = @index(Global, NTuple)
     @inbounds begin
-        xu[i, j, k] += ifelse(inactiveᶠᶜᶜ(i, j, k, grid, η̄H), zero(grid), prolongate(i, j, k, Face(), Center(), cx, cy, grid, coarse_grid, interior_u, cu, coarse_η̄H))
-        xv[i, j, k] += ifelse(inactiveᶜᶠᶜ(i, j, k, grid, η̄H), zero(grid), prolongate(i, j, k, Center(), Face(), cx, cy, grid, coarse_grid, interior_v, cv, coarse_η̄H))
+        xu[i, j, k] += ifelse(excludedᶠᶜᶜ(i, j, k, grid, η̄H), zero(grid), prolongate(i, j, k, Face(), Center(), cx, cy, grid, coarse_grid, interior_u, cu, coarse_η̄H))
+        xv[i, j, k] += ifelse(excludedᶜᶠᶜ(i, j, k, grid, η̄H), zero(grid), prolongate(i, j, k, Center(), Face(), cx, cy, grid, coarse_grid, interior_v, cv, coarse_η̄H))
     end
 end

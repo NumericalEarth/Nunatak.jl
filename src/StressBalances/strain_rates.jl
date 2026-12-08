@@ -2,6 +2,18 @@
 @inline inactiveᶠᶜᶜ(i, j, k, grid, η̄H = nothing) = peripheral_node(i, j, k, grid, Face(), Center(), Center()) | ice_freeᶠᶜᶜ(i, j, k, grid, η̄H)
 @inline inactiveᶜᶠᶜ(i, j, k, grid, η̄H = nothing) = peripheral_node(i, j, k, grid, Center(), Face(), Center()) | ice_freeᶜᶠᶜ(i, j, k, grid, η̄H)
 
+# Normal velocities on `Open` sides are boundary values set by the halo fill: they enter the strain rates but are not unknowns.
+@inline open_boundary(i, N, ::TwoSided{Open, Open}) = (i == 1) | (i == N + 1)
+@inline open_boundary(i, N, ::TwoSided{Open}) = i == 1
+@inline open_boundary(i, N, ::TwoSided{<:Any, Open}) = i == N + 1
+@inline open_boundary(i, N, topology) = false
+
+@inline open_faceᶠᶜᶜ(i, j, k, grid) = open_boundary(i, grid.Nx, topology(grid, 1)())
+@inline open_faceᶜᶠᶜ(i, j, k, grid) = open_boundary(j, grid.Ny, topology(grid, 2)())
+
+@inline excludedᶠᶜᶜ(i, j, k, grid, η̄H = nothing) = inactiveᶠᶜᶜ(i, j, k, grid, η̄H) | open_faceᶠᶜᶜ(i, j, k, grid)
+@inline excludedᶜᶠᶜ(i, j, k, grid, η̄H = nothing) = inactiveᶜᶠᶜ(i, j, k, grid, η̄H) | open_faceᶜᶠᶜ(i, j, k, grid)
+
 @inline interior_u(i, j, k, grid, u, η̄H = nothing) = @inbounds ifelse(inactiveᶠᶜᶜ(i, j, k, grid, η̄H), zero(grid), u[i, j, k])
 @inline interior_v(i, j, k, grid, v, η̄H = nothing) = @inbounds ifelse(inactiveᶜᶠᶜ(i, j, k, grid, η̄H), zero(grid), v[i, j, k])
 
