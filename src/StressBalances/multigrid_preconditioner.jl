@@ -231,9 +231,12 @@ function scatter!(local_field, global_field)
     return nothing
 end
 
+window_offsets(grid) = window_offsets(grid, architecture(grid))
+window_offsets(grid, arch) = (0, 0)
+
 # Equal partitions, so a rank's first cell follows `local_index - 1` parts of its size.
-function window_offsets(grid)
-    ri, rj, _ = architecture(grid).local_index
+function window_offsets(grid, arch::Distributed)
+    ri, rj, _ = arch.local_index
     Nx, Ny, _ = size(grid)
     return (ri - 1) * Nx, (rj - 1) * Ny
 end
