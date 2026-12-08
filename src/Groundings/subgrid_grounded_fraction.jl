@@ -230,3 +230,54 @@ end
     i, j, k = @index(Global, NTuple)
     @inbounds s[i, j, k] = b[i, j, k] + H[i, j, k]
 end
+
+"""
+$(TYPEDSIGNATURES)
+
+Make separately regridded thickness `H` and bed `b` agree with the ice categories of the source data,
+given the area fractions of grounded and floating ice in each cell. A cell is ice when the two fractions
+sum to more than one half, and grounded when its grounded fraction is the larger. Then, with the flotation
+`f = H + ρw b / ρᵢ` and the margin `ε = flotation_margin` (m of ice):
+
+- grounded cells keep `b` and thicken to `f ≥ ε`;
+- floating cells keep `H` and deepen the bed to `f ≤ -ε`;
+- other cells lose their ice, `H = 0`, also where `H` is `NaN`.
+
+```jldoctest
+julia> using Oceananigans, Nunatak
+
+julia> using Nunatak: make_consistent_geometry!
+
+julia> grid = RectilinearGrid(size = (3, 1), x = (0, 3), y = (0, 1), topology = (Bounded, Periodic, Flat));
+
+julia> H, b, grounded, floating = CenterField(grid), CenterField(grid), CenterField(grid), CenterField(grid);
+
+julia> set!(H, [100, 100, NaN]); set!(b, [-150, -50, -50]); set!(grounded, [1, 0, 0]); set!(floating, [0, 1, 0]);
+
+julia> make_consistent_geometry!(H, b, grounded, floating, IceSheetConstants(grid; ice_density = 1, ocean_density = 2))
+
+julia> collect(zip(interior(H, :, 1, 1), interior(b, :, 1, 1)))
+3-element Vector{Tuple{Float64, Float64}}:
+ (301.0, -150.0)
+ (100.0, -50.5)
+ (0.0, -50.0)
+```
+"""
+function make_consistent_geometry!(H, b, grounded_fraction, floating_fraction, constants; flotation_margin = 1)
+    grid = H.grid
+    ρw_ρᵢ = constants.ocean_density / constants.ice_density
+    ε = convert(eltype(grid), flotation_margin)
+    launch!(architecture(grid), grid, size(H), _make_consistent_geometry!, H, b, grounded_fraction, floating_fraction, ρw_ρᵢ, ε)
+    return nothing
+end
+
+@kernel function _make_consistent_geometry!(H, b, φᵍ, φᶠ, ρw_ρᵢ, ε)
+    i, j, k = @index(Global, NTuple)
+    @inbounds begin
+        Hᵢ, bᵢ = H[i, j, k], b[i, j, k]
+        ice = 2 * (φᵍ[i, j, k] + φᶠ[i, j, k]) > 1
+        grounded = φᵍ[i, j, k] >= φᶠ[i, j, k]
+        H[i, j, k] = ifelse(ice, ifelse(grounded, max(Hᵢ, ε - ρw_ρᵢ * bᵢ), Hᵢ), zero(Hᵢ))
+        b[i, j, k] = ifelse(ice & !grounded, min(bᵢ, -(Hᵢ + ε) / ρw_ρᵢ), bᵢ)
+    end
+end
