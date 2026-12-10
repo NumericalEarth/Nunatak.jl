@@ -37,6 +37,8 @@ include("toy_problems.jl")
     include("test_rate_factor.jl")
     include("test_model.jl")
     include("test_halo_adjoint.jl")
+    include("test_ocean_coupling.jl")
+    include("test_ocean_sea_ice_coupling.jl")
 
     if arch isa CPU
         # The MPI ranks run while this process is alive, so they go before the memory-heavy AD tests.

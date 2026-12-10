@@ -27,7 +27,8 @@ end
 $(TYPEDSIGNATURES)
 
 Compute `G = a − m − mᵍ − ∇⋅(ūH)` with the model's advection scheme and the depth-averaged velocities.
-With a grounding-line treatment the melt acts on the floating part only, `(1 - φ) m`. The grounded melt `mᵍ`,
+With a grounding-line treatment the melt acts on the floating part only, `(1 - φ) m`, unless the
+treatment says the melt already vanishes beneath grounded ice. The grounded melt `mᵍ`,
 the change of the basal water layer per unit time, comes from the thermodynamics when they are coupled.
 With a `PartialCellFront` the sources here act on full cells only, front cells pass no thickness on, and
 `advance_front!` applies the sources to the partially filled front cells.
@@ -37,7 +38,7 @@ function compute_thickness_tendency!(G, model::IceSheetModel)
     update_bounds_preserving_limiter!(model.advection, grid, model.geometry.H)
     launch!(architecture(grid), grid, :xy, _compute_thickness_tendency!, G, grid, model.advection,
             advecting_velocities(model), model.geometry.H, model.surface_mass_balance, model.basal_melt_rate,
-            floating_melt_fraction(model.grounding, model.geometry), coupled_grounded_melt(model.thermodynamics),
+            melt_grounded_fraction(model.grounding, model.geometry), coupled_grounded_melt(model.thermodynamics),
             front_mask(model.masking, model.geometry))
     return nothing
 end
@@ -46,6 +47,8 @@ advecting_velocities(model::IceSheetModel) = (u = model.velocities.u, v = model.
 
 floating_melt_fraction(::Nothing, geometry) = nothing
 floating_melt_fraction(grounding, geometry) = geometry.φ
+melt_grounded_fraction(grounding, geometry) = floating_melt_fraction(grounding, geometry)
+melt_grounded_fraction(::SubgridGroundedFraction{<:Any, false}, geometry) = nothing
 
 @inline basal_melt(i, j, m, ::Nothing) = @inbounds m[i, j, 1]
 @inline basal_melt(i, j, m, φ) = @inbounds (1 - φ[i, j, 1]) * m[i, j, 1]
