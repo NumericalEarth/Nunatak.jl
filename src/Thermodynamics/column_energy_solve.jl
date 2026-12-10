@@ -59,8 +59,8 @@ function advance_enthalpy!(model, thermodynamics, Δt)
 
     fill_halo_regions!(E)
 
-    launch!(arch, grid, :xy, _compute_layer_volume_fluxes!, W, grid, σgrid, H, Hⁿ, uσ, vσ, model.basal_melt_rate, φ,
-            coupled_grounded_melt(thermodynamics), parameters, Δt)
+    launch!(arch, grid, :xy, _compute_layer_volume_fluxes!, W, grid, σgrid, H, Hⁿ, uσ, vσ, model.basal_melt_rate,
+            melt_grounded_fraction(model.grounding, model.geometry), coupled_grounded_melt(thermodynamics), parameters, Δt)
     launch!(arch, grid, :xy, _compute_basal_state!, rᵇ, sᵇ, Dᵇ, qᵍ, σgrid, E, H, Hw, φ, geothermal_flux, βᵘ, βᵛ, uᵇ, vᵇ, parameters, constants)
 
     launch!(arch, σgrid, :xyz, _compute_column_system!, column_solver.a, column_solver.b, column_solver.c, right_hand_side,

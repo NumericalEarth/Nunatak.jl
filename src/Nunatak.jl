@@ -15,6 +15,7 @@ export VelocityVector, VelocityConjugateGradientSolver, JacobiPreconditioner, St
 export Convergence, FixedIterations, PicardIteration
 export solve!, adjoint_solve!, precondition!, picard_solve!
 export checkpointed_gradient!
+export OceanCoupledIceSheet
 
 using Adapt
 using DocStringExtensions
@@ -92,5 +93,6 @@ include("Models/checkpointed_gradient.jl")
 include("Models/ice_sheet_model.jl")
 include("Models/ice_sheet_model_methods.jl")
 include("Models/time_stepping.jl")
+include("Models/ocean_coupled_ice_sheet.jl")
 
 end # module Nunatak

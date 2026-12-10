@@ -100,6 +100,14 @@ end
         ΔH = Array(interior(model.geometry.H, :, 1, 1)) .- H₀
         @test φ[1] == 1 && φ[end] == 0 && 0 < φ[Nx ÷ 2] < 1
         @test ΔH ≈ -Δt * m .* (1 .- φ) rtol = 1e-6
+
+        full_melt = IceSheetModel(grid; velocity_solver = nothing, grounding = SubgridGroundedFraction(floating_melt = false),
+                                  advection = UpwindBiased(order = 1), bed = (x, y) -> ifelse(x < L / 2, -100, -2000),
+                                  basal_melt_rate = m)
+        set!(full_melt; H = H₀)
+        @test Array(interior(full_melt.geometry.φ, :, 1, 1)) ≈ φ rtol = 1e-5
+        time_step!(full_melt, Δt)
+        @test Array(interior(full_melt.geometry.H, :, 1, 1)) ≈ fill(H₀ - Δt * m, Nx) rtol = 1e-6
     end
 
     @testset "TimeStepWizard follows the ice velocity" begin
