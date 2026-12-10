@@ -9,7 +9,7 @@ grounding-line migration, DIVA and thermodynamics on triangles are not available
 
 [`TriangleMesh`](@ref) takes node coordinates and a `3 × Nelements` matrix of node indices, for example from
 Triangulate.jl. Elements are reoriented counter-clockwise, and degenerate elements are rejected. Each velocity
-component can be constrained to zero on a set of nodes (by default every boundary node), and boundary edges listed
+component can be constrained on a set of nodes (by default every boundary node), and boundary edges listed
 in `front_segments` carry the ice-front stress. Values live on nodes ([`NodeField`](@ref)) or elements
 ([`ElementField`](@ref)); `set!` accepts a number, a function of ``(x, y)`` or a vector.
 
@@ -34,9 +34,12 @@ C-grid does on its velocity points; ISSM integrates it with a consistent mass ma
 submerged depth, integrated with two Gauss points.
 
 The operator is applied by a kernel over nodes that gathers the contributions of the elements around each node,
-so it needs no atomic operations. Constrained rows are the identity and constrained values enter the other rows
-as zero, so the operator stays symmetric and the existing conjugate-gradient solver, Jacobi preconditioner and
-Picard iteration are reused unchanged. Only zero constraints are supported so far.
+so it needs no atomic operations. Constrained rows are the identity, and the right-hand side holds the velocity
+the solve starts from at constrained nodes, zero unless it is set. The residual therefore vanishes at constrained
+nodes and so do the search directions of the conjugate-gradient solve, which works on the free nodes only, where
+the operator is symmetric. Prescribed velocities at constrained nodes enter the free rows through the first
+residual. The existing conjugate-gradient solver, Jacobi preconditioner and Picard iteration are reused unchanged.
+In gradients the constrained velocities are boundary data, not unknowns.
 
 ## Solving
 
