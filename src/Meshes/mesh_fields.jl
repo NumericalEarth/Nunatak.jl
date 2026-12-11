@@ -94,6 +94,7 @@ function set!(f::ElementField, value::Function)
 end
 
 fill_halo_regions!(::MeshField, args...; kwargs...) = nothing
+boundary_conditions(::MeshField) = nothing
 fill_halo_regions!(::NTuple{N, MeshField}, args...; kwargs...) where N = nothing
 
 parameter_field(mesh::TriangleMesh, value, LX = Center, LY = Center) = set!(NodeField(mesh), value)

@@ -2,8 +2,9 @@
 
 Besides Oceananigans grids, the SSA velocity solve runs on unstructured meshes of linear (P1) triangles, which can
 follow a coastline and refine where the flow needs it. The formulation is the one of ISSM and DJUICE; the kernels
-run on CPUs and GPUs and the solve is differentiable with Enzyme, like the structured one. Thickness transport,
-grounding-line migration, DIVA and thermodynamics on triangles are not available yet.
+run on CPUs and GPUs and the solve is differentiable with Enzyme, like the structured one. A shallow-shelf
+[`IceSheetModel`](@ref) steps the thickness forward on a mesh; grounding-line migration, calving, DIVA and
+thermodynamics on triangles are not available yet.
 
 ## Building a mesh
 
@@ -57,4 +58,13 @@ midpoint of edge ``ij`` to the centroid, whose outward normal times length is ``
 `compute_thickness_tendency!(G, H, velocities, a, m)` sums first-order upwind fluxes through these segments, with
 the velocity at the segment midpoint, and adds the surface mass balance minus the basal melt. Each segment is
 evaluated from both of its nodes with opposite signs, so volume is conserved to round-off without atomic
-operations. The boundary of the mesh is closed so far; time stepping on a mesh is not available yet.
+operations. The boundary of the mesh is closed so far, ice fronts included.
+
+## Time stepping
+
+`IceSheetModel(mesh; rheology, friction, bed, surface_mass_balance, basal_melt_rate)` holds the thickness, bed,
+sources and velocities as node fields. `time_step!` advances the thickness with the same split Runge-Kutta scheme
+as on a grid, clipping it at zero, and `update_state!` solves the velocities again after each stage, by default;
+`velocity_solver = nothing` keeps them as set. `cell_advection_timescale(model)` is the shortest time for the
+upwind fluxes to empty a dual cell, which bounds the time step. The σ column, grounding-line treatment, ice masks
+and calving of the grid model are not available on a mesh yet.
