@@ -7,8 +7,8 @@ Build a shallow-shelf `IceSheetModel` on a `TriangleMesh`. The thickness `H`, th
 the basal melt rate and the velocities `u`, `v` are `NodeField`s. With a `rheology` the velocities are solved on the
 mesh in `update_state!` by a `StressBalanceSolver`; pass `velocity_solver = nothing` to keep them fixed.
 Constrained velocity components keep the values they are set to. The thickness is stepped by the split Runge-Kutta
-time stepper with the first-order upwind fluxes of `compute_thickness_tendency!`, and clipped at zero. No thickness
-crosses the boundary of the mesh, ice fronts included.
+time stepper with the first-order upwind fluxes of `compute_thickness_tendency!`, and clipped at zero. Ice leaves
+through the front segments of the mesh; the rest of its boundary is closed.
 
 With `grounding = SubgridGroundedFraction()` the nodal grounded fraction `φ` of `update_geometry!` is the grounded
 part of each median-dual cell, which scales the basal drag by `φ` and the basal melt by `1 - φ`. With
