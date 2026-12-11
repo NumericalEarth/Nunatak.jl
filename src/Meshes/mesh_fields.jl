@@ -94,6 +94,7 @@ function set!(f::ElementField, value::Function)
 end
 
 fill_halo_regions!(::MeshField, args...; kwargs...) = nothing
+boundary_conditions(::MeshField) = nothing
 fill_halo_regions!(::NTuple{N, MeshField}, args...; kwargs...) where N = nothing
 
 parameter_field(mesh::TriangleMesh, value, LX = Center, LY = Center) = set!(NodeField(mesh), value)
@@ -137,6 +138,11 @@ end
     @inbounds w.data[n] = x.data[n] * y.data[n]
 end
 
-zero_open_boundary_faces!(x::VelocityVector{<:MeshField}) = x
+function zero_open_boundary_faces!(x::VelocityVector{<:MeshField})
+    mesh = x.u.mesh
+    x.u.data .= ifelse.(mesh.constrained_u, zero(eltype(x.u.data)), x.u.data)
+    x.v.data .= ifelse.(mesh.constrained_v, zero(eltype(x.v.data)), x.v.data)
+    return x
+end
 
 LinearAlgebra.dot(x::VelocityVector{<:MeshField}, y::VelocityVector{<:MeshField}) = vector_dot!(VelocityVector(x.u.mesh), x, y)

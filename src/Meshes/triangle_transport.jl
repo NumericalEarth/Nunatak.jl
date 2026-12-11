@@ -48,9 +48,14 @@ end
         ũ = 5 * (u.data[nᵢ] + u.data[nⱼ]) / 12 + u.data[nₖ] / 6
         ṽ = 5 * (v.data[nᵢ] + v.data[nⱼ]) / 12 + v.data[nₖ] / 6
         q = Sˣ * ũ + Sʸ * ṽ
-        return q * ifelse(q > 0, H.data[nᵢ], H.data[nⱼ])
+        return upwind_flux(q, nᵢ, nⱼ, H)
     end
 end
+
+@inline upwind_flux(q, nᵢ, nⱼ, H) = @inbounds q * ifelse(q > 0, H.data[nᵢ], H.data[nⱼ])
+
+# Without a thickness, the volume leaving per unit thickness, which bounds the explicit time step.
+@inline upwind_flux(q, nᵢ, nⱼ, ::Nothing) = max(q, zero(q))
 
 @inline function dual_cell_outflow(n, H, u, v, mesh)
     F = zero(eltype(mesh.area))
@@ -67,4 +72,21 @@ end
 @kernel function _compute_triangle_thickness_tendency!(G, H, u, v, a, m, mesh)
     n = @index(Global, Linear)
     @inbounds G.data[n] = - dual_cell_outflow(n, H, u, v, mesh) / mesh.node_area[n] + a.data[n] - m.data[n]
+end
+
+"""
+$(TYPEDSIGNATURES)
+
+Shortest time for the upwind fluxes of `velocities` to empty a median-dual cell of `mesh`,
+`minimum(node_area / Σ outflow per unit thickness)`, the stable step of a forward-Euler stage.
+"""
+function cell_advection_timescale(mesh::TriangleMesh, velocities)
+    rate = NodeField(mesh)
+    launch!(architecture(mesh), mesh, length(rate), _dual_cell_emptying_rate!, rate, velocities.u, velocities.v, mesh)
+    return 1 / maximum(rate.data)
+end
+
+@kernel function _dual_cell_emptying_rate!(rate, u, v, mesh)
+    n = @index(Global, Linear)
+    @inbounds rate.data[n] = dual_cell_outflow(n, nothing, u, v, mesh) / mesh.node_area[n]
 end

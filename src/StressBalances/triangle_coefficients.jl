@@ -4,7 +4,6 @@ $(TYPEDSIGNATURES)
 Compute the depth-integrated Glen viscosity `η̄H` of each element of a `TriangleMesh` from the nodal velocities
 `u`, `v` and thickness `H`. The P1 strain rates are uniform in an element, `ε̇ₑ² = ε̇ₓₓ² + ε̇ᵧᵧ² + ε̇ₓₓ ε̇ᵧᵧ + ε̇ₓᵧ² + ε̇₀²`,
 and `η̄H = η(ε̇ₑ², Ā) H̄` with `Ā` and `H̄` the element means of the nodal rate factor and thickness.
-Constrained velocity components enter as zero.
 
 ```jldoctest
 julia> using Oceananigans, Nunatak
@@ -41,8 +40,8 @@ end
     ε̇xx = ε̇yy = ε̇xy = Ā = H̄ = zero(FT)
     @inbounds for i in 1:3
         m = mesh.elements[i, e]
-        uᵢ = ifelse(mesh.constrained_u[m], zero(FT), u.data[m])
-        vᵢ = ifelse(mesh.constrained_v[m], zero(FT), v.data[m])
+        uᵢ = u.data[m]
+        vᵢ = v.data[m]
         ε̇xx += mesh.∂φ∂x[i, e] * uᵢ
         ε̇yy += mesh.∂φ∂y[i, e] * vᵢ
         ε̇xy += (mesh.∂φ∂y[i, e] * uᵢ + mesh.∂φ∂x[i, e] * vᵢ) / 2
@@ -232,6 +231,8 @@ $(TYPEDSIGNATURES)
 
 Solve the shallow-shelf stress balance on a `TriangleMesh` for the nodal velocity `x`, starting from its current value:
 update the `geometry` from `H` and `b`, compute the driving stress, then run the Picard iterations of `solver`.
+Constrained components of `x` are boundary data: they keep their value, so setting them before the solve prescribes
+the velocity there (zero by default).
 `geometry` and `auxiliary` come from `ice_sheet_geometry(mesh)` and `ice_sheet_auxiliary_fields(mesh)`; `friction` may be `nothing`.
 Returns `x`.
 
@@ -270,6 +271,9 @@ function solve_stress_balance!(x, solver::StressBalanceSolver, geometry, auxilia
     (; η̄H, β, τ) = auxiliary
     update_geometry!(geometry, constants)
     compute_driving_stress!(τ, H, s, constants.ice_density, constants.ocean_density, constants.gravitational_acceleration)
+    # The identity rows of constrained components keep the prescribed velocity.
+    τ.u.data .= ifelse.(H.mesh.constrained_u, x.u.data, τ.u.data)
+    τ.v.data .= ifelse.(H.mesh.constrained_v, x.v.data, τ.v.data)
     coefficients = (η̄H, β, H, rheology, friction, φ, N)
     solver.iteration = picard_solve!(x, solver.picard, solver.linear_solver, update_triangle_stress_balance_coefficients!, τ, coefficients...)
     return x

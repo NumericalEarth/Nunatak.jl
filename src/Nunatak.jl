@@ -43,7 +43,7 @@ using ReactantCore: @trace
 
 import Oceananigans.Advection: cell_advection_timescale
 import Oceananigans.Diagnostics: cell_diffusion_timescale
-import Oceananigans: fields, prognostic_fields, initialize!, prognostic_state, restore_prognostic_state!
+import Oceananigans: fields, prognostic_fields, initialize!, prognostic_state, restore_prognostic_state!, boundary_conditions
 import Oceananigans.Architectures: architecture
 import Oceananigans.BoundaryConditions: fill_halo_regions!
 import Oceananigans.Fields: set!
@@ -93,5 +93,6 @@ include("Models/checkpointed_gradient.jl")
 include("Models/ice_sheet_model.jl")
 include("Models/ice_sheet_model_methods.jl")
 include("Models/time_stepping.jl")
+include("Models/triangle_ice_sheet_model.jl")
 
 end # module Nunatak

@@ -2,14 +2,15 @@
 
 Besides Oceananigans grids, the SSA velocity solve runs on unstructured meshes of linear (P1) triangles, which can
 follow a coastline and refine where the flow needs it. The formulation is the one of ISSM and DJUICE; the kernels
-run on CPUs and GPUs and the solve is differentiable with Enzyme, like the structured one. Thickness transport,
-grounding-line migration, DIVA and thermodynamics on triangles are not available yet.
+run on CPUs and GPUs and the solve is differentiable with Enzyme, like the structured one. A shallow-shelf
+[`IceSheetModel`](@ref) steps the thickness forward on a mesh; grounding-line migration, calving, DIVA and
+thermodynamics on triangles are not available yet.
 
 ## Building a mesh
 
 [`TriangleMesh`](@ref) takes node coordinates and a `3 × Nelements` matrix of node indices, for example from
 Triangulate.jl. Elements are reoriented counter-clockwise, and degenerate elements are rejected. Each velocity
-component can be constrained to zero on a set of nodes (by default every boundary node), and boundary edges listed
+component can be constrained on a set of nodes (by default every boundary node), and boundary edges listed
 in `front_segments` carry the ice-front stress. Values live on nodes ([`NodeField`](@ref)) or elements
 ([`ElementField`](@ref)); `set!` accepts a number, a function of ``(x, y)`` or a vector.
 
@@ -34,9 +35,12 @@ C-grid does on its velocity points; ISSM integrates it with a consistent mass ma
 submerged depth, integrated with two Gauss points.
 
 The operator is applied by a kernel over nodes that gathers the contributions of the elements around each node,
-so it needs no atomic operations. Constrained rows are the identity and constrained values enter the other rows
-as zero, so the operator stays symmetric and the existing conjugate-gradient solver, Jacobi preconditioner and
-Picard iteration are reused unchanged. Only zero constraints are supported so far.
+so it needs no atomic operations. Constrained rows are the identity, and the right-hand side holds the velocity
+the solve starts from at constrained nodes, zero unless it is set. The residual therefore vanishes at constrained
+nodes and so do the search directions of the conjugate-gradient solve, which works on the free nodes only, where
+the operator is symmetric. Prescribed velocities at constrained nodes enter the free rows through the first
+residual. The existing conjugate-gradient solver, Jacobi preconditioner and Picard iteration are reused unchanged.
+In gradients the constrained velocities are boundary data, not unknowns.
 
 ## Solving
 
@@ -54,4 +58,13 @@ midpoint of edge ``ij`` to the centroid, whose outward normal times length is ``
 `compute_thickness_tendency!(G, H, velocities, a, m)` sums first-order upwind fluxes through these segments, with
 the velocity at the segment midpoint, and adds the surface mass balance minus the basal melt. Each segment is
 evaluated from both of its nodes with opposite signs, so volume is conserved to round-off without atomic
-operations. The boundary of the mesh is closed so far; time stepping on a mesh is not available yet.
+operations. The boundary of the mesh is closed so far, ice fronts included.
+
+## Time stepping
+
+`IceSheetModel(mesh; rheology, friction, bed, surface_mass_balance, basal_melt_rate)` holds the thickness, bed,
+sources and velocities as node fields. `time_step!` advances the thickness with the same split Runge-Kutta scheme
+as on a grid, clipping it at zero, and `update_state!` solves the velocities again after each stage, by default;
+`velocity_solver = nothing` keeps them as set. `cell_advection_timescale(model)` is the shortest time for the
+upwind fluxes to empty a dual cell, which bounds the time step. The σ column, grounding-line treatment, ice masks
+and calving of the grid model are not available on a mesh yet.

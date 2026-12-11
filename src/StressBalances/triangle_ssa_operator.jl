@@ -10,8 +10,9 @@ the element area, plus the lumped drag `Aₙ βₙ` times the nodal velocity, wi
 Picard coefficient update can share the argument list.
 
 Constrained velocity components (`mesh.constrained_u`, `mesh.constrained_v`) and nodes with
-neither stiffness nor drag (ice free) have identity rows, and constrained values enter the other rows as zero, so the
-operator stays symmetric.
+neither stiffness nor drag (ice free) have identity rows. Constrained values enter the other rows as they are, so a
+velocity that holds the prescribed values at constrained nodes gives the residual of the free rows; the search
+directions of the conjugate-gradient solve vanish at constrained nodes, where the operator is symmetric.
 
 ```jldoctest
 julia> using Oceananigans, Nunatak
@@ -59,8 +60,8 @@ stress_balance_operator(::TriangleMesh) = triangle_ssa_operator!
             m = mesh.elements[j, e]
             bⱼ = mesh.∂φ∂x[j, e]
             cⱼ = mesh.∂φ∂y[j, e]
-            uⱼ = ifelse(mesh.constrained_u[m], zero(FT), u.data[m])
-            vⱼ = ifelse(mesh.constrained_v[m], zero(FT), v.data[m])
+            uⱼ = u.data[m]
+            vⱼ = v.data[m]
             qᵘ += η̄HA * ((4bⱼ * bᵢ + cⱼ * cᵢ) * uⱼ + (2cⱼ * bᵢ + bⱼ * cᵢ) * vⱼ)
             qᵛ += η̄HA * ((2bⱼ * cᵢ + cⱼ * bᵢ) * uⱼ + (4cⱼ * cᵢ + bⱼ * bᵢ) * vⱼ)
         end
