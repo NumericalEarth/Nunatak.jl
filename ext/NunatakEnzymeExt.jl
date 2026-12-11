@@ -4,6 +4,9 @@ using Nunatak
 using Nunatak: VelocityVector, VelocityConjugateGradientSolver, PicardIteration, Convergence
 using Nunatak: axpy!, subtract!, vector_dot!, time_steps!, zero_open_boundary_faces!
 using Nunatak: overwritten_coefficients
+using Nunatak: ssa_problem!, update_stress_balance_coefficients!, update_geometry_state!, extend_depth_average!,
+               fill_velocity_halos!, stress_balance_gradient_workspace
+using Nunatak.Oceananigans.Architectures: ReactantState, architecture
 using Nunatak: GlenFlowLaw, ArrheniusRateFactor, MeshField
 using Nunatak.Oceananigans: prognostic_state, restore_prognostic_state!, time_step!
 using Nunatak.Oceananigans: Field
@@ -23,7 +26,7 @@ using Enzyme
 using Enzyme.EnzymeRules
 using Enzyme.EnzymeCore: Annotation
 
-import Nunatak: solve!, picard_solve!, checkpointed_gradient!
+import Nunatak: solve!, picard_solve!, checkpointed_gradient!, stress_balance_gradient!
 
 # Implicit adjoint of x = A(p)⁻¹ b: λ = A⁻ᵀ x̄, b̄ += λ, p̄ -= (∂(A x)/∂p)ᵀ λ.
 
@@ -544,6 +547,86 @@ function checkpointed_gradient!(dmodel, cost, model, Δt, Nt; checkpoint_interva
     end
 
     restore_prognostic_state!(model, final_state)
+    return J
+end
+
+#####
+##### Stress-balance gradient from adjoint Picard steps
+#####
+
+# Reactant cannot use runtime activity; strong zeros keep its gradients of overwritten fields finite.
+differentiation_mode(arch, mode) = set_runtime_activity(mode)
+differentiation_mode(::ReactantState, mode) = set_strong_zero(mode)
+
+solved_dot(a, b) = sum(solved_cells(a.u) .* solved_cells(b.u)) + sum(solved_cells(a.v) .* solved_cells(b.v))
+
+function copy_parent!(y, x)
+    parent(y.u) .= parent(x.u)
+    parent(y.v) .= parent(x.v)
+    return nothing
+end
+
+# The SSA problem with its coefficients frozen at the Picard iterate xₖ.
+function linearized_stress_balance!(model, xₖ)
+    update_geometry_state!(model)
+    τ, coefficients = ssa_problem!(model)
+    update_stress_balance_coefficients!(xₖ, coefficients...)
+    return τ, coefficients
+end
+
+# ⟨λ, τ − A(c(xₖ)) xₖ₊₁⟩: its gradient at fixed λ = A⁻ᵀ x̄ₖ₊₁ is the adjoint of the Picard step xₖ → xₖ₊₁.
+function picard_residual(model, xₖ, xₖ₊₁, λ)
+    τ, coefficients = linearized_stress_balance!(model, xₖ)
+    solver = model.velocity_solver.linear_solver
+    q = solver.operator_product
+    solver.linear_operation!(q, xₖ₊₁, coefficients...)
+    return solved_dot(λ, τ) - solved_dot(λ, q)
+end
+
+function complete_velocities!(model)
+    extend_depth_average!(model.velocities)
+    fill_velocity_halos!(model)
+    return nothing
+end
+
+function stress_balance_gradient!(dmodel, cost, model, workspace = stress_balance_gradient_workspace(model))
+    (; iterates, x̄, x̄ₖ, λ) = workspace
+    solver = model.velocity_solver.linear_solver
+    arch = architecture(model)
+    x = VelocityVector(model.velocities.u, model.velocities.v)
+    x̄ᵐ = VelocityVector(dmodel.velocities.u, dmodel.velocities.v)
+    Npicard = length(iterates) - 1
+
+    copy_parent!(first(iterates), x)
+    for k in 1:Npicard
+        τ, coefficients = linearized_stress_balance!(model, iterates[k])
+        copyto!(iterates[k+1], iterates[k])
+        solve!(iterates[k+1], solver, τ, coefficients...)
+        fill_halo_regions!(iterates[k+1])
+    end
+    copy_parent!(x, last(iterates))
+    complete_velocities!(model)
+    model.velocity_solver.iteration = Npicard
+
+    _, J = autodiff(differentiation_mode(arch, ReverseWithPrimal), cost, Active, Duplicated(model, dmodel))
+    mode = differentiation_mode(arch, Reverse)
+    autodiff(mode, complete_velocities!, Const, Duplicated(model, dmodel))
+    copy_parent!(x̄, x̄ᵐ)
+    zero_shadow!(x̄ᵐ)
+
+    for k in Npicard:-1:1
+        _, coefficients = linearized_stress_balance!(model, iterates[k])
+        zero_shadow!(λ)
+        adjoint_solve!(λ, solver, x̄, coefficients...)
+        zero_shadow!(x̄ₖ)
+        autodiff(mode, picard_residual, Active, Duplicated(model, dmodel), Duplicated(iterates[k], x̄ₖ),
+                 Const(iterates[k+1]), Const(λ))
+        copy_parent!(x̄, x̄ₖ)
+    end
+
+    # The first iterate is the initial guess, which the first coefficient update reads.
+    copy_parent!(x̄ᵐ, x̄)
+    linearized_stress_balance!(model, iterates[Npicard])
     return J
 end
 

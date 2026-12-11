@@ -395,9 +395,12 @@ end
 # Fine faces `2I - 1 + a`, `a ∈ -1:1`, restrict onto coarse face `I` with weights 1/2, 1, 1/2; fine centers
 # `2J - 1 + b`, `b ∈ -1:2`, onto coarse center `J` with weights 1/4, 3/4, 3/4, 1/4, folded at `Closed` and `Open` sides.
 # Across a `Connected` side the stencil reads the filled halo. An `Unchanged` direction transfers point to point.
-@inline restriction_offsets(::Face, ::Halved) = -1:1
-@inline restriction_offsets(::Center, ::Halved) = -1:2
-@inline restriction_offsets(ℓ, ::Unchanged) = 0:0
+@inline restriction_offsets(::Face, ::Halved) = (-1, 0, 1)
+@inline restriction_offsets(::Center, ::Halved) = (-1, 0, 1, 2)
+@inline restriction_offsets(ℓ, ::Unchanged) = (0,)
+
+@inline coarsening_offsets(::Halved) = (0, 1)
+@inline coarsening_offsets(::Unchanged) = (0,)
 
 @inline closed_left(::TwoSided{<:Union{Closed, Open}}) = true
 @inline closed_left(topology) = false
@@ -449,13 +452,16 @@ end
 @inline function restrict(I, J, k, ℓx, ℓy, cx, cy, coarse_grid, fine_grid, ϕ, args...)
     TX, TY, _ = topology(fine_grid)
     FT = eltype(fine_grid)
-    s = zero(FT)
-    for a in restriction_offsets(ℓx, cx), b in restriction_offsets(ℓy, cy)
+    # Sums over offset tuples unroll at compile time; Reactant cannot differentiate the loop form under `--check-bounds=yes`.
+    s = +(map(restriction_offsets(ℓx, cx)) do a
         i = restriction_index(I, a, fine_grid.Nx, TX(), ℓx, cx)
-        j = restriction_index(J, b, fine_grid.Ny, TY(), ℓy, cy)
-        w = restriction_weight(I, a, coarse_grid.Nx, TX(), ℓx, cx, FT) * restriction_weight(J, b, coarse_grid.Ny, TY(), ℓy, cy, FT)
-        s += w * ϕ(i, j, k, fine_grid, args...)
-    end
+        wx = restriction_weight(I, a, coarse_grid.Nx, TX(), ℓx, cx, FT)
+        return +(map(restriction_offsets(ℓy, cy)) do b
+            j = restriction_index(J, b, fine_grid.Ny, TY(), ℓy, cy)
+            w = wx * restriction_weight(J, b, coarse_grid.Ny, TY(), ℓy, cy, FT)
+            return w * ϕ(i, j, k, fine_grid, args...)
+        end...)
+    end...)
     return s
 end
 
@@ -470,16 +476,19 @@ end
 
 @inline area_weighted(i, j, k, grid, ϕ, ℓx, ℓy) = @inbounds Az(i, j, k, grid, ℓx, ℓy, Center()) * ϕ[i, j, k]
 
+@inline function area_weighted_sum(i, j, k, cx, cy, grid, ϕ)
+    Σ = +(map(coarsening_offsets(cx)) do a
+        return +(map(b -> area_weighted(i + a, j + b, k, grid, ϕ, Center(), Center()), coarsening_offsets(cy))...)
+    end...)
+    return Σ
+end
+
 @kernel function _coarsen_coefficients!(η̄H, βᵘ, βᵛ, fine_η̄H, fine_βᵘ, fine_βᵛ, cx, cy, grid, fine_grid)
     I, J, k = @index(Global, NTuple)
     fx, fy = coarsening_factor(cx), coarsening_factor(cy)
     i, j = fx * (I - 1) + 1, fy * (J - 1) + 1
     @inbounds begin
-        Σ = zero(grid)
-        for a in 0:fx-1, b in 0:fy-1
-            Σ += area_weighted(i + a, j + b, k, fine_grid, fine_η̄H, Center(), Center())
-        end
-        η̄H[I, J, k] = Σ / Azᶜᶜᶜ(I, J, k, grid)
+        η̄H[I, J, k] = area_weighted_sum(i, j, k, cx, cy, fine_grid, fine_η̄H) / Azᶜᶜᶜ(I, J, k, grid)
         βᵘ[I, J, k] = restrict(I, J, k, Face(), Center(), cx, cy, grid, fine_grid, area_weighted, fine_βᵘ, Face(), Center()) / Azᶠᶜᶜ(I, J, k, grid)
         βᵛ[I, J, k] = restrict(I, J, k, Center(), Face(), cx, cy, grid, fine_grid, area_weighted, fine_βᵛ, Center(), Face()) / Azᶜᶠᶜ(I, J, k, grid)
     end

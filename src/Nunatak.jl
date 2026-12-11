@@ -12,12 +12,13 @@ export ThicknessThresholdCalving, EigenCalving, VonMisesCalving, FrontVelocityCa
 export StressBalanceSolver
 export VelocityVector, VelocityConjugateGradientSolver, JacobiPreconditioner, StressBalanceDiagonalPreconditioner,
        StressBalanceMultigridPreconditioner, PointJacobi, LineJacobi
-export Convergence, FixedIterations, PicardIteration
+export Convergence, FixedIterations, DampedRichardson, PicardIteration
 export solve!, adjoint_solve!, precondition!, picard_solve!
-export checkpointed_gradient!
+export checkpointed_gradient!, stress_balance_gradient!, stress_balance_gradient_workspace
 
 using Adapt
 using DocStringExtensions
+using EnzymeCore: EnzymeCore
 using KernelAbstractions: @kernel, @index
 using LinearAlgebra: LinearAlgebra
 
