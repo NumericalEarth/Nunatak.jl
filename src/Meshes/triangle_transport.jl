@@ -9,7 +9,8 @@ P1 velocity at the segment's midpoint times this normal, times the thickness of 
 segment is evaluated from both of its nodes with opposite signs, so volume is conserved exactly. Edges on the
 boundary of the mesh carry no flux.
 
-`a` and `m` are `NodeField`s of the surface mass balance and the basal melt rate.
+`a` and `m` are `NodeField`s of the surface mass balance and the basal melt rate. With a nodal grounded fraction `φ`
+the melt acts on the floating part only, `(1 - φ) m`.
 
 ```jldoctest
 julia> using Oceananigans, Nunatak
@@ -30,10 +31,10 @@ julia> interior(compute_thickness_tendency!(G, H, velocities, a, m)) # ice flowi
  -3.0
 ```
 """
-function compute_thickness_tendency!(G::NodeField, H::NodeField, velocities, a::NodeField, m::NodeField)
+function compute_thickness_tendency!(G::NodeField, H::NodeField, velocities, a::NodeField, m::NodeField, φ = nothing)
     mesh = H.mesh
     launch!(architecture(mesh), mesh, length(mesh.x), _compute_triangle_thickness_tendency!,
-            G, H, velocities.u, velocities.v, a, m, mesh)
+            G, H, velocities.u, velocities.v, a, m, φ, mesh)
     return G
 end
 
@@ -69,10 +70,13 @@ end
     return F
 end
 
-@kernel function _compute_triangle_thickness_tendency!(G, H, u, v, a, m, mesh)
+@kernel function _compute_triangle_thickness_tendency!(G, H, u, v, a, m, φ, mesh)
     n = @index(Global, Linear)
-    @inbounds G.data[n] = - dual_cell_outflow(n, H, u, v, mesh) / mesh.node_area[n] + a.data[n] - m.data[n]
+    @inbounds G.data[n] = - dual_cell_outflow(n, H, u, v, mesh) / mesh.node_area[n] + a.data[n] - nodal_melt(n, m, φ)
 end
+
+@inline nodal_melt(n, m, ::Nothing) = @inbounds m.data[n]
+@inline nodal_melt(n, m, φ) = @inbounds (1 - φ.data[n]) * m.data[n]
 
 """
 $(TYPEDSIGNATURES)

@@ -3,8 +3,8 @@
 Besides Oceananigans grids, the SSA velocity solve runs on unstructured meshes of linear (P1) triangles, which can
 follow a coastline and refine where the flow needs it. The formulation is the one of ISSM and DJUICE; the kernels
 run on CPUs and GPUs and the solve is differentiable with Enzyme, like the structured one. A shallow-shelf
-[`IceSheetModel`](@ref) steps the thickness forward on a mesh; grounding-line migration, calving, DIVA and
-thermodynamics on triangles are not available yet.
+[`IceSheetModel`](@ref) steps the thickness forward on a mesh, with a sub-grid grounded fraction; calving, DIVA
+and thermodynamics on triangles are not available yet.
 
 ## Building a mesh
 
@@ -45,7 +45,7 @@ In gradients the constrained velocities are boundary data, not unknowns.
 ## Solving
 
 `solve_stress_balance!(velocity, solver, geometry, auxiliary, rheology, friction, constants)` updates the
-flotation surface and grounded mask, computes the driving stress and runs the Picard iteration;
+flotation surface and grounded fraction, computes the driving stress and runs the Picard iteration;
 `StressBalanceSolver(mesh)` selects the triangle operator. The example
 [An ice shelf in a bay on a triangle mesh](../literated/triangle_ice_shelf.md) walks through a complete solve,
 and the [validation page](../validation.md) compares the velocities with DJUICE on the same meshes.
@@ -66,5 +66,15 @@ operations. The boundary of the mesh is closed so far, ice fronts included.
 sources and velocities as node fields. `time_step!` advances the thickness with the same split Runge-Kutta scheme
 as on a grid, clipping it at zero, and `update_state!` solves the velocities again after each stage, by default;
 `velocity_solver = nothing` keeps them as set. `cell_advection_timescale(model)` is the shortest time for the
-upwind fluxes to empty a dual cell, which bounds the time step. The σ column, grounding-line treatment, ice masks
-and calving of the grid model are not available on a mesh yet.
+upwind fluxes to empty a dual cell, which bounds the time step. The σ column, ice masks and calving of the grid
+model are not available on a mesh yet.
+
+## Grounding line
+
+By default the grounded fraction ``\varphi`` of a node is one where the flotation function
+``f = H + \rho_w b / \rho_i`` is positive and zero elsewhere, so the basal drag switches off abruptly as a node
+goes afloat. With `IceSheetModel(mesh; grounding = SubgridGroundedFraction())`, ``f`` is taken linear on each
+element and ``\varphi`` is the grounded part of the node's median-dual cell. Inside an element that cell is two
+triangles, from the node to an edge midpoint and the centroid, each a sixth of the element, on which the grounded
+part of a linear ``f`` is exact. ``\varphi`` then moves continuously as the grounding line crosses an element; it
+scales the basal drag by ``\varphi`` and the basal melt by ``1 - \varphi``, as on a grid.
