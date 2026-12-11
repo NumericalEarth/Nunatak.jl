@@ -20,7 +20,7 @@ NunatakEnzymeExt = "Enzyme"
 NunatakReactantExt = "Reactant"
 
 [compat]
-Adapt = "4 - 4.7"
+Adapt = "4 - 4.7, 4"
 DocStringExtensions = "0.9"
 Enzyme = "0.13.78"
 KernelAbstractions = "0.9.39"
