@@ -74,9 +74,28 @@ end
 """
 $(TYPEDSIGNATURES)
 
-Shortest time for the depth-averaged flow to cross a cell, used by `TimeStepWizard`.
+Shortest time for the depth-averaged flow to cross a cell, used by `TimeStepWizard`. A rate calving law
+bounds it further by the time to calve a front cell, and thermodynamics by the time the layer velocities take
+to cross a cell over the time steps between energy steps.
 """
-cell_advection_timescale(model::IceSheetModel) = cell_advection_timescale(model.grid, advecting_velocities(model))
+function cell_advection_timescale(model::IceSheetModel)
+    τ = cell_advection_timescale(model.grid, advecting_velocities(model))
+    τᶜ = calving_timescale(model.masking, model)
+    τᴱ = energy_advection_timescale(model.thermodynamics, model)
+    return convert(typeof(τ), min(τ, τᶜ, τᴱ))
+end
+
+# The explicit upwind enthalpy transport needs `u Δt / Δx ≤ 1` over the time elapsed between energy steps.
+energy_advection_timescale(thermodynamics, model) = Inf
+
+function energy_advection_timescale(thermodynamics::EnthalpyThermodynamics, model)
+    (; uσ, vσ) = model.velocities
+    τ = cell_advection_timescale(uσ.grid, (u = uσ, v = vσ, w = ZeroField()))
+    return τ / steps_per_energy_step(thermodynamics.schedule)
+end
+
+steps_per_energy_step(schedule) = 1
+steps_per_energy_step(schedule::IterationInterval) = schedule.interval
 
 """
 $(TYPEDSIGNATURES)

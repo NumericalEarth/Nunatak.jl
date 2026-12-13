@@ -45,7 +45,8 @@ temperate layer is insulating (Kleiner et al., 2015, Eq. 6), so all basal heat m
 With `effective_pressure = TillEffectivePressure(grid)` the water drains slowly from the till, is capped at the
 till's capacity, and sets the effective pressure of the friction law.
 Horizontal advection is explicit and first-order upwind, so an energy step needs `u Δt / Δx ≤ 1`.
-Stepping the energy on a sparse `schedule` counts the elapsed time in that limit.
+Stepping the energy on a sparse `schedule` counts the elapsed time in that limit; `cell_advection_timescale`
+includes it, divided by the interval of an `IterationInterval` schedule.
 
 $(TYPEDFIELDS)
 """

@@ -261,3 +261,20 @@ end
 # Rate laws carry the retreat a front cell could not take to the ice behind it; removal laws do not.
 @inline residual_retreat(law, r) = r
 @inline residual_retreat(::Union{ThicknessThresholdCalving, MaximumExtentCalving}, r) = zero(r)
+
+"""
+$(TYPEDSIGNATURES)
+
+Shortest time for a rate calving law to calve a front cell, `A / (c ℓ)`, which bounds the time step in
+`cell_advection_timescale` so the front retreats less than a cell per step; infinite without one.
+"""
+calving_timescale(masking, model) = Inf
+calving_timescale(front::PartialCellFront, model) = rate_calving_timescale(front.calving, model)
+
+rate_calving_timescale(::Union{Nothing, ThicknessThresholdCalving, MaximumExtentCalving}, model) = Inf
+
+function rate_calving_timescale(law, model)
+    grid = model.grid
+    rate = KernelFunctionOperation{Center, Center, Center}(front_retreat_fraction, grid, law, one(grid), front_retreat_arguments(model)...)
+    return 1 / maximum(rate)
+end

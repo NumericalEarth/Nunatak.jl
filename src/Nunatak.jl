@@ -9,7 +9,7 @@ export EnthalpyThermodynamics, TillEffectivePressure
 export WeertmanFriction, RegularizedCoulombFriction
 export SubgridGroundedFraction, IceSheetConstants, SmoothIceMask, PartialCellFront
 export ThicknessThresholdCalving, EigenCalving, VonMisesCalving, FrontVelocityCalving, MaximumExtentCalving
-export StressBalanceSolver
+export StressBalanceSolver, FinalStage
 export VelocityVector, VelocityConjugateGradientSolver, JacobiPreconditioner, StressBalanceDiagonalPreconditioner,
        StressBalanceMultigridPreconditioner, PointJacobi, LineJacobi
 export Convergence, FixedIterations, DampedRichardson, PicardIteration
