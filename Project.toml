@@ -13,15 +13,18 @@ Oceananigans = "9e8cae18-63c1-5223-a75c-80ca9d6e9a09"
 ReactantCore = "a3311ec8-5e00-46d5-b541-4f83e724a433"
 
 [weakdeps]
+CUDA = "052768ef-5323-5732-b1bb-66c8b64840ba"
 Enzyme = "7da242da-08ed-463a-9acd-ee780be4f1d9"
 Reactant = "3c362404-f566-11ee-1572-e11a4b42c853"
 
 [extensions]
+NunatakCUDAExt = "CUDA"
 NunatakEnzymeExt = "Enzyme"
 NunatakReactantExt = "Reactant"
 
 [compat]
 Adapt = "4 - 4.7"
+CUDA = "5.8.5, 5.9.1, 6"
 DocStringExtensions = "0.9"
 Enzyme = "0.13.78"
 EnzymeCore = "0.8"
