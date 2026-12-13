@@ -1,7 +1,7 @@
 module NunatakNumericalEarthExt
 
 using Nunatak: Nunatak, IceSheetModel, SubgridGroundedFraction
-using NumericalEarth.IceShelves: AbstractIceSheet, move_ice_base!, refresh_top_load!, _compute_floating_draft!
+using NumericalEarth.IceShelves: AbstractIceSheet, move_ice_base!, refresh_top_pressure!, _compute_floating_draft!
 using Oceananigans: Oceananigans, time_step!, prognostic_state, restore_prognostic_state!
 using Oceananigans.Architectures: CPU, architecture, on_architecture
 using Oceananigans.BoundaryConditions: fill_halo_regions!
@@ -158,7 +158,7 @@ end
 
 function evolve_ice_thickness!(ice_sheet::CoupledIceSheet, interface, model)
     Δt = model.clock.last_Δt
-    isfinite(Δt) || return refresh_top_load!(model, ice_sheet.draft, ice_sheet.reference_tracers)
+    isfinite(Δt) || return refresh_top_pressure!(model, ice_sheet.draft, ice_sheet.reference_tracers)
 
     grid = model.grid
     arch = architecture(grid)

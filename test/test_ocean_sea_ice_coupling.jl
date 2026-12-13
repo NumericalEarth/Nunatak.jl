@@ -26,11 +26,11 @@ covered_columns(grid) = Array(interior(compute!(Field(KernelFunctionOperation{Ce
 @testset "Ocean-coupled ice sheet with sea ice: the sea ice mask follows the ice front" begin
     reference_tracers = (T = (x, y, z) -> -1, S = (x, y, z) -> 34.5)
     equation_of_state = TEOS10EquationOfState()
-    top_load = TopLoad(SeawaterBuoyancy(; equation_of_state), reference_tracers)
+    top_pressure = TopPressure(reference_tracers)
     underlying_grid = RectilinearGrid(arch; size = (8, 4, 10), halo = (4, 4, 4), x = (0, 10e3), y = (0, 4e3),
                                       z = MutableVerticalDiscretization(collect(-100:10:0)),
                                       topology = (Bounded, Periodic, Bounded))
-    boundaries = GridFittedVerticalBoundaries(; bottom_height = -100, top_height = thin_shelf_top_height, top_load)
+    boundaries = GridFittedVerticalBoundaries(; bottom_height = -100, top_height = thin_shelf_top_height)
     grid = ImmersedBoundaryGrid(underlying_grid, boundaries)
 
     free_surface = SplitExplicitFreeSurface(grid; substeps = 10)
@@ -43,6 +43,7 @@ covered_columns(grid) = Array(interior(compute!(Field(KernelFunctionOperation{Ce
                              radiative_forcing = nothing,
                              bottom_drag_coefficient = 0,
                              equation_of_state,
+                             top_pressure,
                              forcing = ice_shelf_tracer_forcing(interface))
     set!(ocean.model, T = -1, S = 34.5)
 

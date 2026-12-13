@@ -6,11 +6,11 @@ coupling_test_top_height(x, y) = x < 6e3 ? -75 + 60x / 6e3 : 0
 flat_shelf_top_height(x, y) = x < 5e3 ? -50 : 0
 
 function coupling_test_ocean(reference_tracers, top_height; size = (8, 4, 10))
-    top_load = TopLoad(SeawaterBuoyancy(), reference_tracers)
+    top_pressure = TopPressure(reference_tracers)
     underlying_grid = RectilinearGrid(arch; size, x = (0, 10e3), y = (0, 4e3),
                                       z = MutableVerticalDiscretization(collect(-100:10:0)),
                                       topology = (Bounded, Periodic, Bounded))
-    boundaries = GridFittedVerticalBoundaries(; bottom_height = -100, top_height, top_load)
+    boundaries = GridFittedVerticalBoundaries(; bottom_height = -100, top_height)
     grid = ImmersedBoundaryGrid(underlying_grid, boundaries)
 
     free_surface = SplitExplicitFreeSurface(grid; substeps = 10)
@@ -18,7 +18,8 @@ function coupling_test_ocean(reference_tracers, top_height; size = (8, 4, 10))
     model = HydrostaticFreeSurfaceModel(grid; free_surface, timestepper = :SplitRungeKutta3,
                                         tracers = (:T, :S), buoyancy = SeawaterBuoyancy(),
                                         forcing = ice_shelf_tracer_forcing(interface),
-                                        vertical_coordinate = ZStarCoordinate())
+                                        vertical_coordinate = ZStarCoordinate(),
+                                        top_pressure)
     set!(model, T = 1, S = 34.5)
     compute_ice_shelf_fluxes!(interface, model)
     return model, interface
