@@ -1,5 +1,5 @@
 using Oceananigans.Advection: cell_advection_timescale
-using Nunatak: ice_sheet_geometry, ice_sheet_auxiliary_fields
+using Nunatak: ice_sheet_geometry, ice_sheet_auxiliary_fields, update_geometry!, compute_thickness_tendency!
 
 mesh_volume(model) = sum(on_architecture(CPU(), model.grid.node_area) .* on_architecture(CPU(), model.geometry.H.data))
 
@@ -72,5 +72,52 @@ mesh_volume(model) = sum(on_architecture(CPU(), model.grid.node_area) .* on_arch
         @test maximum(abs, u₁ .- û) < 1e-6 * maximum(abs, û)
         @test mesh_volume(model) ≈ V₀ rtol = 1e-12
         @test all(≥(0), on_architecture(CPU(), model.geometry.H.data))
+    end
+
+    @testset "Sub-grid grounded fraction" begin
+        constants = IceSheetConstants(mesh)
+        r = constants.ocean_density / constants.ice_density
+        b, γ = -1000, 1000
+        thickness(H₁) = (x, y) -> H₁ + γ * x / L
+        nodal(field) = on_architecture(CPU(), field.data)
+        area = on_architecture(CPU(), mesh.node_area)
+
+        function grounded_fraction(grounding, H₁)
+            geometry = ice_sheet_geometry(mesh)
+            set!(geometry.H, thickness(H₁))
+            set!(geometry.b, b)
+            update_geometry!(geometry, constants, grounding)
+            return nodal(geometry.φ)
+        end
+
+        # The flotation function is linear in x, so the grounded area x > xᵍ is exact.
+        H₁ = 500
+        xᵍ = (-r * b - H₁) / γ * L
+        φ = grounded_fraction(SubgridGroundedFraction(), H₁)
+        @test 0 < xᵍ < L
+        @test sum(area .* φ) ≈ L * (L - xᵍ) rtol = 1e-12
+        @test all(0 .≤ φ .≤ 1)
+        @test any(0 .< φ .< 1)
+        @test sum(area .* grounded_fraction(nothing, H₁)) ≠ sum(area .* φ)
+
+        # A small rise of the ice changes the fraction a little, where the flag jumps.
+        δH = 1
+        Δφ = grounded_fraction(SubgridGroundedFraction(), H₁ + δH) .- φ
+        @test 0 < maximum(Δφ) < 0.1
+        @test all(≥(-1e-12), Δφ)
+
+        # The melt acts on the floating part of each dual cell only.
+        a, m = 2e-8, 5e-9
+        model = IceSheetModel(mesh; bed = b, surface_mass_balance = a, basal_melt_rate = m,
+                              grounding = SubgridGroundedFraction())
+        set!(model; H = thickness(H₁))
+        G = NodeField(mesh)
+        compute_thickness_tendency!(G, model)
+        @test nodal(model.geometry.φ) ≈ φ
+        @test sum(area .* nodal(G)) ≈ a * L^2 - m * sum(area .* (1 .- φ)) rtol = 1e-12
+        grounded = φ .≈ 1
+        @test any(grounded)
+        @test nodal(G)[grounded] ≈ fill(a, count(grounded))
+        @test model.grounding isa SubgridGroundedFraction
     end
 end

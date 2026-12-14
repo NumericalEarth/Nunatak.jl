@@ -10,8 +10,11 @@ Constrained velocity components keep the values they are set to. The thickness i
 time stepper with the first-order upwind fluxes of `compute_thickness_tendency!`, and clipped at zero. No thickness
 crosses the boundary of the mesh, ice fronts included.
 
-The σ column, thermodynamics, grounding-line treatment, ice masks and calving of the grid model are not available
-on a mesh yet.
+With `grounding = SubgridGroundedFraction()` the nodal grounded fraction `φ` of `update_geometry!` is the grounded
+part of each median-dual cell, which scales the basal drag by `φ` and the basal melt by `1 - φ`. With
+`grounding = nothing` `φ` is a 0/1 flotation flag and the melt acts everywhere.
+
+The σ column, thermodynamics, ice masks and calving of the grid model are not available on a mesh yet.
 
 ```jldoctest
 julia> using Oceananigans, Nunatak
@@ -39,6 +42,7 @@ function IceSheetModel(mesh::TriangleMesh;
                        bed = 0,
                        surface_mass_balance = 0,
                        basal_melt_rate = 0,
+                       grounding = nothing,
                        velocity_solver = default_velocity_solver(mesh, rheology, DepthIntegrated()),
                        timestepper = :SplitRungeKutta3)
 
@@ -50,22 +54,24 @@ function IceSheetModel(mesh::TriangleMesh;
     timestepper = TimeStepper(timestepper, mesh, (; H = geometry.H))
 
     return IceSheetModel(architecture(mesh), mesh, nothing, clock, constants, DepthIntegrated(), rheology, friction,
-                         nothing, nothing, nothing, velocities, geometry, bed, surface_mass_balance, basal_melt_rate,
+                         grounding, nothing, nothing, velocities, geometry, bed, surface_mass_balance, basal_melt_rate,
                          ice_sheet_auxiliary_fields(mesh), velocity_solver, timestepper, nothing)
 end
 
 fields(model::TriangleIceSheetModel) = (; model.velocities..., model.geometry..., a = model.surface_mass_balance, m = model.basal_melt_rate)
 
-update_geometry_state!(model::TriangleIceSheetModel) = update_geometry!(model.geometry, model.constants)
+update_geometry_state!(model::TriangleIceSheetModel) = update_geometry!(model.geometry, model.constants, model.grounding)
 
 function update_velocities!(model::TriangleIceSheetModel, solver::StressBalanceSolver)
     velocities = VelocityVector(model.velocities.u, model.velocities.v)
-    solve_stress_balance!(velocities, solver, model.geometry, model.auxiliary, model.rheology, model.friction, model.constants)
+    solve_stress_balance!(velocities, solver, model.geometry, model.auxiliary, model.rheology, model.friction, model.constants;
+                          model.grounding)
     return nothing
 end
 
 function compute_thickness_tendency!(G, model::TriangleIceSheetModel)
-    compute_thickness_tendency!(G, model.geometry.H, model.velocities, model.surface_mass_balance, model.basal_melt_rate)
+    compute_thickness_tendency!(G, model.geometry.H, model.velocities, model.surface_mass_balance, model.basal_melt_rate,
+                                floating_melt_fraction(model.grounding, model.geometry))
     return nothing
 end
 
@@ -94,6 +100,7 @@ function Base.show(io::IO, model::TriangleIceSheetModel)
     print(io, "├── constants: ", summary(model.constants), '\n')
     print(io, "├── rheology: ", summary(model.rheology), '\n')
     print(io, "├── friction: ", summary(model.friction), '\n')
+    print(io, "├── grounding: ", summary(model.grounding), '\n')
     print(io, "├── velocity_solver: ", summary(model.velocity_solver), '\n')
     print(io, "└── timestepper: ", summary(model.timestepper))
     return nothing

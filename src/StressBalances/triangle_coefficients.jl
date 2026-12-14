@@ -186,7 +186,7 @@ end
 """
 $(TYPEDSIGNATURES)
 
-Return the nodal geometry fields of a `TriangleMesh`: thickness `H`, surface `s`, bed `b`, grounded flag `φ` and effective
+Return the nodal geometry fields of a `TriangleMesh`: thickness `H`, surface `s`, bed `b`, grounded fraction `φ` and effective
 pressure `N`, all zero.
 """
 ice_sheet_geometry(mesh::TriangleMesh) =
@@ -202,35 +202,62 @@ ice_sheet_auxiliary_fields(mesh::TriangleMesh) = (; η̄H = ElementField(mesh), 
 """
 $(TYPEDSIGNATURES)
 
-Update the nodal surface `s = max(b + H, (1 - ρᵢ / ρw) H)`, grounded flag `φ`, one where `H + ρw b / ρᵢ > 0`, and effective
-pressure `N = max(ρᵢ g H + ρw g min(b, 0), 0)` of a `TriangleMesh` geometry from its thickness `H` and bed `b`.
+Update the nodal surface `s = max(b + H, (1 - ρᵢ / ρw) H)`, grounded fraction `φ` and effective pressure
+`N = max(ρᵢ g H + ρw g min(b, 0), 0)` of a `TriangleMesh` geometry from its thickness `H` and bed `b`.
+With `grounding = nothing` `φ` is one where the flotation function `f = H + ρw b / ρᵢ` is positive and zero elsewhere.
+With `SubgridGroundedFraction()` `φ` is the grounded part of the median-dual cell of each node, with `f` linear on
+each element, so it moves continuously as the grounding line crosses an element.
 """
-function update_geometry!(geometry, constants)
+function update_geometry!(geometry, constants, grounding = nothing)
     (; H, s, b, φ, N) = geometry
     mesh = H.mesh
     ρᵢ = constants.ice_density
     ρw = constants.ocean_density
     g = constants.gravitational_acceleration
-    launch!(architecture(mesh), mesh, length(H), _update_triangle_geometry!, s, φ, N, H, b, ρᵢ, ρw, g)
+    launch!(architecture(mesh), mesh, length(H), _update_triangle_geometry!, s, φ, N, H, b, ρᵢ, ρw, g, grounding, mesh)
     return nothing
 end
 
-@kernel function _update_triangle_geometry!(s, φ, N, H, b, ρᵢ, ρw, g)
+@kernel function _update_triangle_geometry!(s, φ, N, H, b, ρᵢ, ρw, g, grounding, mesh)
     n = @index(Global, Linear)
     @inbounds begin
         Hₙ = H.data[n]
         bₙ = b.data[n]
         s.data[n] = max(bₙ + Hₙ, (1 - ρᵢ / ρw) * Hₙ)
-        φ.data[n] = ifelse(Hₙ + ρw / ρᵢ * bₙ > 0, one(Hₙ), zero(Hₙ))
+        φ.data[n] = grounded_fraction(n, grounding, H, b, ρw / ρᵢ, mesh)
         N.data[n] = max(ρᵢ * g * Hₙ + ρw * g * min(bₙ, zero(bₙ)), zero(Hₙ))
     end
+end
+
+@inline flotation(n, H, b, ρw_ρᵢ) = @inbounds H.data[n] + ρw_ρᵢ * b.data[n]
+
+@inline function grounded_fraction(n, ::Nothing, H, b, ρw_ρᵢ, mesh)
+    f = flotation(n, H, b, ρw_ρᵢ)
+    return ifelse(f > 0, one(f), zero(f))
+end
+
+# Inside each element the dual cell of node n is two triangles (node, edge midpoint, centroid), each a sixth of the element.
+@inline function grounded_fraction(n, ::SubgridGroundedFraction{false}, H, b, ρw_ρᵢ, mesh)
+    fᵢ = flotation(n, H, b, ρw_ρᵢ)
+    φA = zero(fᵢ)
+    @inbounds for position in mesh.node_element_offsets[n]:mesh.node_element_offsets[n+1]-1
+        e = mesh.node_elements[position]
+        i = mesh.node_local_index[position]
+        fⱼ = flotation(mesh.elements[mod1(i + 1, 3), e], H, b, ρw_ρᵢ)
+        fₖ = flotation(mesh.elements[mod1(i + 2, 3), e], H, b, ρw_ρᵢ)
+        fᶜ = (fᵢ + fⱼ + fₖ) / 3
+        φᵉ = triangle_grounded_fraction(fᵢ, (fᵢ + fⱼ) / 2, fᶜ) + triangle_grounded_fraction(fᵢ, fᶜ, (fᵢ + fₖ) / 2)
+        φA += mesh.area[e] * φᵉ / 6
+    end
+    return @inbounds φA / mesh.node_area[n]
 end
 
 """
 $(TYPEDSIGNATURES)
 
 Solve the shallow-shelf stress balance on a `TriangleMesh` for the nodal velocity `x`, starting from its current value:
-update the `geometry` from `H` and `b`, compute the driving stress, then run the Picard iterations of `solver`.
+update the `geometry` from `H` and `b` with the `grounding` treatment of `update_geometry!`, compute the driving stress,
+then run the Picard iterations of `solver`.
 Constrained components of `x` are boundary data: they keep their value, so setting them before the solve prescribes
 the velocity there (zero by default).
 `geometry` and `auxiliary` come from `ice_sheet_geometry(mesh)` and `ice_sheet_auxiliary_fields(mesh)`; `friction` may be `nothing`.
@@ -266,10 +293,11 @@ julia> round.(interior(velocity.u)[free] ./ x[free] .* 1e10; digits = 6) # unifo
  1.20454
 ```
 """
-function solve_stress_balance!(x, solver::StressBalanceSolver, geometry, auxiliary, rheology, friction, constants)
+function solve_stress_balance!(x, solver::StressBalanceSolver, geometry, auxiliary, rheology, friction, constants;
+                               grounding = nothing)
     (; H, s, φ, N) = geometry
     (; η̄H, β, τ) = auxiliary
-    update_geometry!(geometry, constants)
+    update_geometry!(geometry, constants, grounding)
     compute_driving_stress!(τ, H, s, constants.ice_density, constants.ocean_density, constants.gravitational_acceleration)
     # The identity rows of constrained components keep the prescribed velocity.
     τ.u.data .= ifelse.(H.mesh.constrained_u, x.u.data, τ.u.data)
