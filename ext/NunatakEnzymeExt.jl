@@ -2,7 +2,7 @@ module NunatakEnzymeExt
 
 using Nunatak
 using Nunatak: VelocityVector, VelocityConjugateGradientSolver, PicardIteration, Convergence
-using Nunatak: axpy!, subtract!, vector_dot!, time_steps!, zero_open_boundary_faces!
+using Nunatak: axpy!, subtract!, vector_dot!, time_steps!, zero_open_boundary_faces!, zero_identity_rows!
 using Nunatak: overwritten_coefficients
 using Nunatak: ssa_problem!, update_stress_balance_coefficients!, update_geometry_state!, extend_depth_average!,
                fill_velocity_halos!, stress_balance_gradient_workspace
@@ -117,6 +117,8 @@ function EnzymeRules.reverse(config, func::Const{typeof(solve!)}, ::Type{RT}, ta
     x̄ = copy_vector(shadow(x), solution)
     # Velocities on open boundary faces are boundary data; their adjoint is not part of the solve.
     zero_open_boundary_faces!(x̄)
+    # The solution on identity rows does not depend on the parameters, and their cotangent would set the solver tolerance.
+    zero_identity_rows!(x̄, solver.val.adjoint_operation!, vals...)
 
     λ = adjoint_vector(solver.val)
     adjoint_solve!(λ, solver.val, x̄, vals...)
@@ -347,6 +349,7 @@ function EnzymeRules.reverse(config, func::Const{typeof(picard_solve!)}, ::Type{
         copyto!(r, x̄)
         axpy!(1, ȳ, r)
         zero_open_boundary_faces!(r)
+        zero_identity_rows!(r, solver.adjoint_operation!, vals...)
         copyto!(λ⁺, λ)
         adjoint_solve!(λ⁺, solver, r, vals...)
         subtract!(r, λ⁺, λ)

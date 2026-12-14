@@ -152,6 +152,11 @@ end
 
 velocity_sum_of_squares(model) = sum_of_squares(model.velocities.u) + sum_of_squares(model.velocities.v)
 
+function weighted_velocity_cost(model, H₀, Wu, Wv)
+    ice_cap_velocity_cost(model, H₀)
+    return sum(parent(Wu) .* parent(model.velocities.u)) + sum(parent(Wv) .* parent(model.velocities.v))
+end
+
 # One eigencalving step from the front `(H, μ, Hʳ)`.
 function calving_cost(model, front₀, Δt)
     H₀, μ₀, Hʳ₀ = front₀
@@ -643,6 +648,37 @@ end
             ad = dH₀[index..., 1]
             @info "∂J/∂H across the grounding line" index φ[index..., 1] ad fd
             @test abs(ad - fd) < 1e-4 * abs(fd)
+        end
+    end
+
+    # Closed-wall faces are identity rows of the SSA operator, so a large cotangent there must not set the adjoint tolerance.
+    @testset "Velocity gradient with a large cotangent on closed-wall faces" begin
+        shelf_grid = RectilinearGrid(arch; size = (16, 8), halo = (4, 4), x = (0, 64e3), y = (0, 32e3), topology = (Bounded, Bounded, Flat))
+        velocity_solver = StressBalanceSolver(shelf_grid; linear_iteration_control = Convergence(; reltol = 1e-13, maxiter = 10_000),
+                                              picard_iteration_control = Convergence(; reltol = 1e-12, maxiter = 500))
+        model = IceSheetModel(shelf_grid; Nσ = 4, velocity_solver, rheology = GlenFlowLaw(shelf_grid; rate_factor = 1e-24),
+                              friction = WeertmanFriction(shelf_grid; coefficient = 1e6, exponent = 1),
+                              bed = (x, y) -> -200 - 2e-3 * x, stress_balance = DepthIntegrated(side_walls = NoSlipWalls()))
+        set!(model; H = (x, y) -> 400 - 3e-3 * x)
+        H₀ = deepcopy(model.geometry.H)
+
+        Wu, Wv = Enzyme.make_zero(model.velocities.u), Enzyme.make_zero(model.velocities.v)
+        interior(Wu) .= 1
+        interior(Wv) .= 1
+        view(interior(Wu), 1, :, 1) .= 1e5
+        view(interior(Wv), :, 1, 1) .= 1e5
+
+        dmodel = Enzyme.make_zero(model)
+        autodiff(set_runtime_activity(Reverse), weighted_velocity_cost, Active,
+                 Duplicated(model, dmodel), Const(H₀), Const(Wu), Const(Wv))
+
+        cost() = weighted_velocity_cost(model, H₀, Wu, Wv)
+        C = model.friction.coefficient
+        for index in ((2, 4), (8, 4))
+            fd = centered_difference(cost, C, index, 1e-4 * C[index..., 1])
+            ad = dmodel.friction.coefficient[index..., 1]
+            @info "∂J/∂C with wall-face cotangents" index ad fd
+            @test abs(ad - fd) < 1e-5 * abs(fd)
         end
     end
 
