@@ -1,3 +1,4 @@
+using Oceananigans.Advection: cell_advection_timescale
 using Nunatak: enthalpy, temperature, water_fraction, pressure_melting_enthalpy, pressure_melting_temperature
 
 function column_model(; H₀ = 1000, Nσ = 10, bed_refinement = 1, geothermal_flux = 0.042, surface_temperature = 243.15,
@@ -245,6 +246,16 @@ simpson(f, a, b; N = 4000) = (b - a) / 3N * (f(a) + f(b) + sum((isodd(n) ? 4 : 2
         time_step!(sparse, Δt)
         time_step!(every_step, 2Δt)
         @test column(sparse.thermodynamics.state.E) == column(every_step.thermodynamics.state.E)
+    end
+
+    @testset "Layer velocities over the energy interval bound the time step" begin
+        U, Δx = 1e-5, 1e3 / 4
+        for N in (1, 4)
+            model = column_model(; size = (4, 1), schedule = IterationInterval(N))
+            set!(model; u = U / 2)
+            set!(model.velocities.uσ, U)
+            @test cell_advection_timescale(model) ≈ Δx / (N * U)
+        end
     end
 
     @testset "update_state! outside a time step does not step the energy" begin

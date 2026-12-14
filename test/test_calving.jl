@@ -1,4 +1,5 @@
-using Nunatak: advance_front!
+using Nunatak: advance_front!, calving_timescale
+using Oceananigans.Advection: cell_advection_timescale
 using Oceananigans.Operators: Azᶜᶜᶜ
 
 # Floating channel of full cells up to `Nfull`, with open ocean beyond, under prescribed velocities.
@@ -133,6 +134,19 @@ cpu_field(f) = Array(interior(f, :, :, 1))
             @test all(cpu_field(model.geometry.H)[1:Nfull - 1, :] .== H₀)
             @test ice_volume(model) + calved_volume(model) ≈ V₀
         end
+    end
+
+    @testset "Rate calving bounds the time step by the time to calve a front cell" begin
+        H₀, Nfull, Δx, U = 100, 4, 1e3, 1e-6
+        for w in (0, -2U)
+            model = calving_channel_model(grid -> FrontVelocityCalving(grid; front_velocity = t -> w); H₀, Nfull, Δx, u = U,
+                                          grounding = SubgridGroundedFraction())
+            @test calving_timescale(model.masking, model) ≈ Δx / (U - w)
+            @test cell_advection_timescale(model) ≈ min(Δx / U, Δx / (U - w))
+        end
+        model = calving_channel_model(grid -> ThicknessThresholdCalving(grid; thickness = 2H₀); H₀, Nfull, Δx, u = U)
+        @test calving_timescale(model.masking, model) == Inf
+        @test cell_advection_timescale(model) ≈ Δx / U
     end
 
     @testset "Front velocity calving passes the retreat an emptied partial cell could not take to the ice behind" begin
