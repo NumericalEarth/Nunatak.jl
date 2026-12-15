@@ -4,7 +4,8 @@ $(TYPEDSIGNATURES)
 Compute the area-integrated driving stress `τ = -Az ρᵢ g H ∇s` at the velocity points,
 the right-hand side of `ssa_operator!`. Wall faces, and faces that are ice free in the mask `μ` when
 it is given, get zero. At calving fronts, faces with ice on one side only, `τ` is the net front force
-`Δ ⋅ g (ρᵢ H² - ρw D²) / 2` of the ice cell, with `D` its depth below sea level.
+`μ Δ ⋅ g (ρᵢ H² - ρw D²) / 2` of the ice cell, with `D` its depth below sea level; like the cell's stiffness,
+it is scaled by the mask `μ`, so a cell that is nearly ice free is not pushed by the full front force.
 When the bed `b` is given, a face whose flotation `f = H + ρw b / ρᵢ` changes sign between its two
 centers is split at the interpolated grounding line `θ = f₁ / (f₁ - f₂)`, where the ice is at flotation
 with surface `sᵍ = (1 - ρᵢ / ρw) Hᵍ`, and `τ = -Δ ρᵢ g [(H₁ + Hᵍ)(sᵍ - s₁) + (Hᵍ + H₂)(s₂ - sᵍ)] / 2`.
@@ -53,10 +54,10 @@ function compute_driving_stress!(τ, H, s, ice_density, ocean_density, gravitati
 end
 
 # Depth-integrated ice pressure minus ocean pressure on the submerged part D of a front cell (sea level at z = 0).
-@inline function front_force(i, j, k, grid, H, s, ρᵢ, ρw, g)
+@inline function front_force(i, j, k, grid, H, s, μ, ρᵢ, ρw, g)
     Hᵢ = @inbounds H[i, j, k]
     D = clamp(Hᵢ - @inbounds(s[i, j, k]), zero(grid), Hᵢ)
-    return g * (ρᵢ * Hᵢ^2 - ρw * D^2) / 2
+    return @inbounds(μ[i, j, k]) * g * (ρᵢ * Hᵢ^2 - ρw * D^2) / 2
 end
 
 @inline has_ice(i, j, k, μ) = @inbounds μ[i, j, k] > 0
@@ -64,16 +65,16 @@ end
 @inline function x_front_stress(i, j, k, grid, H, s, μ, ρᵢ, ρw, g)
     west_ice = has_ice(i-1, j, k, μ) & !has_ice(i, j, k, μ)
     east_ice = !has_ice(i-1, j, k, μ) & has_ice(i, j, k, μ)
-    F = ifelse(west_ice, front_force(i-1, j, k, grid, H, s, ρᵢ, ρw, g), zero(grid)) -
-        ifelse(east_ice, front_force(i, j, k, grid, H, s, ρᵢ, ρw, g), zero(grid))
+    F = ifelse(west_ice, front_force(i-1, j, k, grid, H, s, μ, ρᵢ, ρw, g), zero(grid)) -
+        ifelse(east_ice, front_force(i, j, k, grid, H, s, μ, ρᵢ, ρw, g), zero(grid))
     return west_ice | east_ice, Δyᶠᶜᶜ(i, j, k, grid) * F
 end
 
 @inline function y_front_stress(i, j, k, grid, H, s, μ, ρᵢ, ρw, g)
     south_ice = has_ice(i, j-1, k, μ) & !has_ice(i, j, k, μ)
     north_ice = !has_ice(i, j-1, k, μ) & has_ice(i, j, k, μ)
-    F = ifelse(south_ice, front_force(i, j-1, k, grid, H, s, ρᵢ, ρw, g), zero(grid)) -
-        ifelse(north_ice, front_force(i, j, k, grid, H, s, ρᵢ, ρw, g), zero(grid))
+    F = ifelse(south_ice, front_force(i, j-1, k, grid, H, s, μ, ρᵢ, ρw, g), zero(grid)) -
+        ifelse(north_ice, front_force(i, j, k, grid, H, s, μ, ρᵢ, ρw, g), zero(grid))
     return south_ice | north_ice, Δxᶜᶠᶜ(i, j, k, grid) * F
 end
 

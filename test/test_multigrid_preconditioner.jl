@@ -26,6 +26,28 @@ function holed_coefficients(grid)
     return η̄H, η̄Hᶠᶠ, βᵘ, βᵛ
 end
 
+test_recorded_v_cycles(arch::CPU) = @test_throws ArgumentError StressBalanceMultigridPreconditioner(RectilinearGrid(arch; size = (32, 16), x = (0, 1), y = (0, 1), topology = (Bounded, Periodic, Flat)); record_v_cycle = true)
+
+# Recorded V-cycles replay the kernels of the first one, so conjugate gradients take the same steps.
+function test_recorded_v_cycles(arch::GPU)
+    model = ice_cap_model(; Nx = 128, masking_kw = (; minimum_thickness = 10, transition_thickness = 400))
+    (; η̄H, η̄Hᶠᶠ, βᵘ, βᵛ, τᵘ, τᵛ) = model.auxiliary
+    b = VelocityVector(τᵘ, τᵛ)
+    control = Convergence(; reltol = 1e-10, maxiter = 1000)
+    preconditioners = (StressBalanceMultigridPreconditioner(model.grid), StressBalanceMultigridPreconditioner(model.grid; record_v_cycle = true))
+    (launched, launched_iterations), (replayed, replayed_iterations) = map(preconditioners) do preconditioner
+        solver = VelocityConjugateGradientSolver(ssa_operator!, model.grid; iteration_control = control, preconditioner)
+        x = VelocityVector(model.grid)
+        solve!(x, solver, b, η̄H, η̄Hᶠᶠ, βᵘ, βᵛ, FreeSlipWalls())
+        return x, solver.iteration
+    end
+    @test length(last(preconditioners).recording.executables) == 1
+    @test replayed_iterations == launched_iterations
+    @test solved_values(replayed.u) ≈ solved_values(launched.u) rtol = 1e-12
+    @test solved_values(replayed.v) ≈ solved_values(launched.v) rtol = 1e-12
+    return nothing
+end
+
 @testset "Multigrid preconditioner" begin
     grid = RectilinearGrid(arch; size = (32, 16), x = (0, 1), y = (0, 1), topology = (Bounded, Periodic, Flat))
     @test map(level -> size(level.grid), StressBalanceMultigridPreconditioner(grid).levels) == ((16, 8, 1), (8, 4, 1), (4, 4, 1))
@@ -79,5 +101,9 @@ end
         @test multigrid_iterations < jacobi_iterations / 3
         @test solved_values(multigrid.u) ≈ solved_values(jacobi.u) rtol = 1e-7
         @test solved_values(multigrid.v) ≈ solved_values(jacobi.v) rtol = 1e-7
+    end
+
+    @testset "Recorded V-cycles on $(summary(arch))" begin
+        test_recorded_v_cycles(arch)
     end
 end

@@ -9,16 +9,17 @@ export EnthalpyThermodynamics, TillEffectivePressure
 export WeertmanFriction, RegularizedCoulombFriction
 export SubgridGroundedFraction, IceSheetConstants, SmoothIceMask, PartialCellFront
 export ThicknessThresholdCalving, EigenCalving, VonMisesCalving, FrontVelocityCalving, MaximumExtentCalving
-export StressBalanceSolver
+export StressBalanceSolver, FinalStage
 export VelocityVector, VelocityConjugateGradientSolver, JacobiPreconditioner, StressBalanceDiagonalPreconditioner,
        StressBalanceMultigridPreconditioner, PointJacobi, LineJacobi
-export Convergence, FixedIterations, PicardIteration
+export Convergence, FixedIterations, DampedRichardson, PicardIteration
 export solve!, adjoint_solve!, precondition!, picard_solve!
-export checkpointed_gradient!
+export checkpointed_gradient!, stress_balance_gradient!, stress_balance_gradient_workspace
 export OceanCoupledIceSheet
 
 using Adapt
 using DocStringExtensions
+using EnzymeCore: EnzymeCore
 using KernelAbstractions: @kernel, @index
 using LinearAlgebra: LinearAlgebra
 
@@ -29,7 +30,7 @@ using Oceananigans.Advection: div_Uc, UpwindBiased, BoundsPreservingWENO, materi
                              LeftBias, RightBias, upwind_biased_product, rescaled_reconstruction
 using Oceananigans.Architectures: on_architecture, device, convert_to_device
 using Oceananigans.BoundaryConditions: DefaultBoundaryCondition, default_auxiliary_bc
-using Oceananigans.DistributedComputations: Distributed, all_reduce, all_reduce!, reconstruct_global_grid, synchronize_communication!
+using Oceananigans.DistributedComputations: Distributed, MPI, all_reduce, all_reduce!, reconstruct_global_grid, synchronize_communication!
 using Oceananigans.Fields: interior, ZeroField
 using Oceananigans.Grids: AbstractGrid, RectilinearGrid, Flat, Bounded, Periodic, TwoSided, Closed, Open, topology, xnode, ynode, halo_size, znode,
                           cpu_face_constructor_x, cpu_face_constructor_y, pop_flat_elements, peripheral_node, inactive_cell
@@ -43,7 +44,7 @@ using ReactantCore: @trace
 
 import Oceananigans.Advection: cell_advection_timescale
 import Oceananigans.Diagnostics: cell_diffusion_timescale
-import Oceananigans: fields, prognostic_fields, initialize!, prognostic_state, restore_prognostic_state!
+import Oceananigans: fields, prognostic_fields, initialize!, prognostic_state, restore_prognostic_state!, boundary_conditions
 import Oceananigans.Architectures: architecture
 import Oceananigans.BoundaryConditions: fill_halo_regions!
 import Oceananigans.Fields: set!
@@ -93,6 +94,7 @@ include("Models/checkpointed_gradient.jl")
 include("Models/ice_sheet_model.jl")
 include("Models/ice_sheet_model_methods.jl")
 include("Models/time_stepping.jl")
+include("Models/triangle_ice_sheet_model.jl")
 include("Models/ocean_coupled_ice_sheet.jl")
 
 end # module Nunatak

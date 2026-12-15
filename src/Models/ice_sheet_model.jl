@@ -56,7 +56,8 @@ Build an `IceSheetModel` on the horizontal `grid` (z must be `Flat`). With a `rh
 velocities are solved by a `StressBalanceSolver` in `update_state!`; pass `velocity_solver = nothing`
 to keep them fixed. The thickness is transported by the depth-averaged velocity with `advection`,
 fifth-order WENO limited to `0 ≤ H ≤ 100 km` by default, which needs a horizontal halo of at least 4;
-`UpwindBiased(order = 1)` works with any halo. Cells thinner than `masking.minimum_thickness` are
+`UpwindBiased(order = 1)` works with any halo; `advection = nothing` keeps the thickness fixed, for example for a
+thermal spin-up on fixed geometry. Cells thinner than `masking.minimum_thickness` are
 ice free and drop out of the stress balance; see `SmoothIceMask`. `masking = PartialCellFront(grid)` instead
 advances calving fronts with partially filled cells.
 
