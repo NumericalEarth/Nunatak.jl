@@ -11,11 +11,12 @@ every line and adds the absolute couplings that leave it to the diagonal, so eve
 V-cycle is symmetric positive definite, as conjugate gradients require. Lines resolve the strong `y` coupling of
 cells stretched in `x` by semi-coarsening. Wall, ice-free and open-boundary
 velocity points are excluded from the transfers. The coarse coefficients are rebuilt at the start of every
-conjugate-gradient solve, so the preconditioner follows the coefficients through Picard iterations.
+conjugate-gradient solve, so the preconditioner follows the coefficients through Picard iterations. On CUDA GPUs
+the V-cycle can be recorded once as a CUDA graph and replayed, which launches its hundreds of small kernels at once.
 
 $(TYPEDFIELDS)
 """
-struct StressBalanceMultigridPreconditioner{L, W, T, S}
+struct StressBalanceMultigridPreconditioner{L, W, T, S, R}
     "coarse levels, finest first, each a `NamedTuple` of grid, coefficients and work vectors"
     levels :: L
     "residual workspace on the finest grid"
@@ -28,6 +29,8 @@ struct StressBalanceMultigridPreconditioner{L, W, T, S}
     smoothing_sweeps :: Int
     "smoothing sweeps on the coarsest grid"
     coarsest_sweeps :: Int
+    "recorded V-cycles, or `nothing` to launch every kernel of every V-cycle"
+    recording :: R
 end
 
 """
@@ -40,7 +43,9 @@ grid is partitioned like `grid`; partitions must be equal. Where a rank's part c
 grid would be, the level is gathered onto every rank and coarsened further as on one rank (see `Agglomeration`), so the
 levels and the V-cycle are those of the serial preconditioner. A level of at most `agglomeration_size` cells in all is
 gathered too, since its halo exchanges cost more than solving it on every rank. `smoother` is `PointJacobi()` or `LineJacobi()`; use `LineJacobi()` on
-grids much longer in `x` than in `y`, such as flowlines.
+grids much longer in `x` than in `y`, such as flowlines. With `record_v_cycle = true` on a CUDA GPU, the first V-cycle
+on a given residual, solution and coefficients is recorded as a CUDA graph, and later ones replay it; distributed
+grids need `NCCLDistributed`, whose halo exchanges and reductions stay on the device.
 
 ```jldoctest
 julia> using Oceananigans, Nunatak
@@ -59,12 +64,16 @@ julia> map(level -> size(level.grid), StressBalanceMultigridPreconditioner(flowl
 ```
 """
 function StressBalanceMultigridPreconditioner(grid; smoother = PointJacobi(), smoothing_sweeps = 2, coarsest_sweeps = 20, minimum_coarse_size = 2,
-                                             agglomeration_size = 2^16)
+                                             agglomeration_size = 2^16, record_v_cycle = false)
     levels = coarse_levels(grid, minimum_coarse_size, agglomeration_size)
     isempty(levels) && @warn "$(size(grid)) grid cannot be halved; the multigrid preconditioner reduces to ℓ1-Jacobi sweeps"
     scratch = Field{Center, Center, Nothing}(grid)
-    return StressBalanceMultigridPreconditioner(levels, VelocityVector(grid), scratch, smoother, smoothing_sweeps, coarsest_sweeps)
+    recording = v_cycle_recording(architecture(grid), record_v_cycle)
+    return StressBalanceMultigridPreconditioner(levels, VelocityVector(grid), scratch, smoother, smoothing_sweeps, coarsest_sweeps, recording)
 end
+
+v_cycle_recording(arch, record_v_cycle) =
+    record_v_cycle ? throw(ArgumentError("recording the V-cycle needs a CUDA GPU and CUDA.jl loaded")) : nothing
 
 """
 $(TYPEDEF)
@@ -183,7 +192,12 @@ end
 
 function precondition!(z::VelocityVector, P::StressBalanceMultigridPreconditioner, r::VelocityVector, η̄H, η̄Hᶠᶠ, βᵘ, βᵛ, args...)
     walls = side_walls(args...)
-    v_cycle!(z, r, P.residual, P.scratch, (; η̄H, η̄Hᶠᶠ, βᵘ, βᵛ), P.levels, walls, P)
+    replay_v_cycle!(P.recording, z, r, (; η̄H, η̄Hᶠᶠ, βᵘ, βᵛ), walls, P)
+    return nothing
+end
+
+function replay_v_cycle!(::Nothing, z, r, coefficients, walls, P)
+    v_cycle!(z, r, P.residual, P.scratch, coefficients, P.levels, walls, P)
     return nothing
 end
 
@@ -219,11 +233,15 @@ function gather!(global_field, local_field)
     arch = architecture(grid)
     fill!(global_field, 0)
     launch!(arch, grid, size(local_field), _place_window!, global_field, local_field, window_offsets(grid)...)
-    sync_device!(arch)
+    synchronize_before_reduction!(arch, arch.communicator)
     all_reduce!(+, parent(global_field), arch)
     fill_halo_regions!(global_field)
     return nothing
 end
+
+# MPI reads device buffers outside the stream; NCCL reductions are ordered on it.
+synchronize_before_reduction!(arch, ::MPI.Comm) = sync_device!(arch)
+synchronize_before_reduction!(arch, communicator) = nothing
 
 function scatter!(local_field, global_field)
     grid = local_field.grid

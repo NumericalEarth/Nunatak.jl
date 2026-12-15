@@ -29,7 +29,7 @@ using Oceananigans.Advection: div_Uc, UpwindBiased, BoundsPreservingWENO, materi
                              LeftBias, RightBias, upwind_biased_product, rescaled_reconstruction
 using Oceananigans.Architectures: on_architecture, device, convert_to_device
 using Oceananigans.BoundaryConditions: DefaultBoundaryCondition, default_auxiliary_bc
-using Oceananigans.DistributedComputations: Distributed, all_reduce, all_reduce!, reconstruct_global_grid, synchronize_communication!
+using Oceananigans.DistributedComputations: Distributed, MPI, all_reduce, all_reduce!, reconstruct_global_grid, synchronize_communication!
 using Oceananigans.Fields: interior, ZeroField
 using Oceananigans.Grids: AbstractGrid, RectilinearGrid, Flat, Bounded, Periodic, TwoSided, Closed, Open, topology, xnode, ynode, halo_size, znode,
                           cpu_face_constructor_x, cpu_face_constructor_y, pop_flat_elements, peripheral_node, inactive_cell
