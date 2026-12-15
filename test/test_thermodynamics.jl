@@ -478,4 +478,20 @@ simpson(f, a, b; N = 4000) = (b - a) / 3N * (f(a) + f(b) + sum((isodd(n) ? 4 : 2
         end
         @test Array(interior(plain.geometry.H)) == Array(interior(thermal.geometry.H))
     end
+
+    @testset "advection = nothing keeps the thickness under accumulation and melt while the energy evolves" begin
+        grid = RectilinearGrid(arch; size = (8, 8), halo = (4, 4), x = (0, 8e4), y = (0, 8e4), topology = (Periodic, Periodic, Flat))
+        thermodynamics = EnthalpyThermodynamics(grid; geothermal_flux = 0.05, surface_temperature = 243.15)
+        model = IceSheetModel(grid; thermodynamics, velocity_solver = nothing, advection = nothing, surface_mass_balance = 1e-8,
+                              basal_melt_rate = 2e-9, constants = IceSheetConstants(grid; ice_density = 910))
+        set!(model; H = (x, y) -> 1000 + 200 * sin(2π * x / 8e4), u = 1e-6, T = 250)
+        H₀, E₀ = Array(interior(model.geometry.H)), Array(interior(model.thermodynamics.state.E))
+        for _ in 1:3
+            time_step!(model, 1e9)
+        end
+        E = Array(interior(model.thermodynamics.state.E))
+        @test Array(interior(model.geometry.H)) == H₀
+        @test all(isfinite, E)
+        @test E != E₀
+    end
 end
