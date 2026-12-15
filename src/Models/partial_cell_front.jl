@@ -191,7 +191,7 @@ function advance_front!(front::PartialCellFront, model, Δt)
     calve_front!(front, front.calving, model, Δt)
 
     launch!(arch, grid, :xy, _force_front_cells!, H, Hʳ, ice_mask, model.geometry.clipped_thickness, model.surface_mass_balance, model.basal_melt_rate,
-            floating_melt_fraction(model.grounding, model.geometry), coupled_grounded_melt(model.thermodynamics), Δt)
+            melt_grounded_fraction(model.grounding, model.geometry), coupled_grounded_melt(model.thermodynamics), Δt)
     fill_halo_regions!((ice_mask, Hʳ))
     fill_halo_regions!(H, model.clock, fields(model))
 

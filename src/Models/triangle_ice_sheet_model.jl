@@ -71,7 +71,7 @@ end
 
 function compute_thickness_tendency!(G, model::TriangleIceSheetModel)
     compute_thickness_tendency!(G, model.geometry.H, model.velocities, model.surface_mass_balance, model.basal_melt_rate,
-                                floating_melt_fraction(model.grounding, model.geometry))
+                                melt_grounded_fraction(model.grounding, model.geometry))
     return nothing
 end
 

@@ -110,5 +110,5 @@ end
     end
     straddles = τᵘ[1] .!= τᵘ[2]
     @test findall(straddles) == [5]
-    @test summary(SubgridGroundedFraction(driving_stress = true)) == "SubgridGroundedFraction(driving_stress = true)"
+    @test summary(SubgridGroundedFraction(driving_stress = true)) == "SubgridGroundedFraction(driving_stress = true, floating_melt = true)"
 end
