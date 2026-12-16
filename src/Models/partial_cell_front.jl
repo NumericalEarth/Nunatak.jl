@@ -141,15 +141,15 @@ end
 # The bounds-preserving face flux, as in its `div_Uc`, evaluated one face at a time.
 @inline function full_cell_flux_x(i, j, k, grid, advection::BoundsPreservingWENO, u, H)
     θ = advection.bounds.limiter
-    Hᴸ = rescaled_reconstruction(_biased_interpolate_xᶠᵃᵃ(i, j, k, grid, advection, LeftBias, H), i-1, j, k, grid, θ, H)
-    Hᴿ = rescaled_reconstruction(_biased_interpolate_xᶠᵃᵃ(i, j, k, grid, advection, RightBias, H), i, j, k, grid, θ, H)
+    Hᴸ = rescaled_reconstruction(biased_interpolate_xᶠᶜᶜ(i, j, k, grid, advection, LeftBias, H), i-1, j, k, grid, θ, H)
+    Hᴿ = rescaled_reconstruction(biased_interpolate_xᶠᶜᶜ(i, j, k, grid, advection, RightBias, H), i, j, k, grid, θ, H)
     return Axᶠᶜᶜ(i, j, k, grid) * upwind_biased_product(@inbounds(u[i, j, k]), Hᴸ, Hᴿ)
 end
 
 @inline function full_cell_flux_y(i, j, k, grid, advection::BoundsPreservingWENO, v, H)
     θ = advection.bounds.limiter
-    Hᴸ = rescaled_reconstruction(_biased_interpolate_yᵃᶠᵃ(i, j, k, grid, advection, LeftBias, H), i, j-1, k, grid, θ, H)
-    Hᴿ = rescaled_reconstruction(_biased_interpolate_yᵃᶠᵃ(i, j, k, grid, advection, RightBias, H), i, j, k, grid, θ, H)
+    Hᴸ = rescaled_reconstruction(biased_interpolate_yᶜᶠᶜ(i, j, k, grid, advection, LeftBias, H), i, j-1, k, grid, θ, H)
+    Hᴿ = rescaled_reconstruction(biased_interpolate_yᶜᶠᶜ(i, j, k, grid, advection, RightBias, H), i, j, k, grid, θ, H)
     return Ayᶜᶠᶜ(i, j, k, grid) * upwind_biased_product(@inbounds(v[i, j, k]), Hᴸ, Hᴿ)
 end
 
