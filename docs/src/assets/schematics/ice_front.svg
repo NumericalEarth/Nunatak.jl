@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 440" font-family="Helvetica, Arial, sans-serif" font-size="15">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 440" width="690" height="330" font-family="Helvetica, Arial, sans-serif" font-size="15">
   <rect width="920" height="440" rx="8" fill="#ffffff"/>
   <defs>
     <marker id="if-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">

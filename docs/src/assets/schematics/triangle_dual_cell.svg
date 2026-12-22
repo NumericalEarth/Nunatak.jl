@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 470" font-family="Helvetica, Arial, sans-serif" font-size="14">
-  <rect x="0" width="460" height="470" rx="8" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 70 460 400" width="345" height="300" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <rect x="0" y="70" width="460" height="400" rx="8" fill="#ffffff"/>
   <defs><marker id="tm-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#c0392b"/></marker></defs>
-  <text x="220" y="34" text-anchor="middle" font-size="16" font-weight="bold">Median-dual cell of a node</text>
+  <text x="220" y="104" text-anchor="middle" font-size="16" font-weight="bold">Median-dual cell of a node</text>
   <polygon points="282.5,250.0 282.5,216.6 251.3,200.0 218.2,180.5 186.1,195.7 157.4,213.8 160.0,250.0 157.7,285.6 186.6,303.4 217.1,319.1 249.0,300.2 281.0,283.5" fill="#cfe3f2" stroke="#2471a3" stroke-width="1.5"/>
   <polygon points="220.0,250.0 345.0,250.0 282.5,149.9" fill="none" stroke="#4d6e86" stroke-width="1.5"/>
   <polygon points="220.0,250.0 282.5,149.9 152.2,141.4" fill="none" stroke="#4d6e86" stroke-width="1.5"/>
