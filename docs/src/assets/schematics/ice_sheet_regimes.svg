@@ -33,7 +33,7 @@
   <line x1="460" y1="188" x2="530" y2="204" stroke="#333333" stroke-width="3" marker-end="url(#arrow)"/>
   <line x1="650" y1="211" x2="760" y2="211" stroke="#333333" stroke-width="4" marker-end="url(#arrow)"/>
   <text x="225" y="140" text-anchor="middle" font-size="13" fill="#333333">slow</text>
-  <text x="705" y="200" text-anchor="middle" font-size="13" fill="#333333">fast</text>
+  <text x="705" y="188" text-anchor="middle" font-size="13" fill="#333333">fast</text>
 
   <g font-size="14" font-weight="bold">
     <rect x="30" y="350" width="300" height="28" rx="5" fill="#f4c27a"/>

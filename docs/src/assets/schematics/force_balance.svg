@@ -19,7 +19,7 @@
     <rect x="20" y="270" width="340" height="24" fill="#b89f84"/>
     <path d="M 160 134.7 L 220 145.3 L 220 270 L 160 270 Z" fill="#d4e8f5" stroke="#333333" stroke-width="1.5" stroke-dasharray="4 3"/>
     <line x1="150" y1="200" x2="240" y2="200" stroke="#c0392b" stroke-width="3" marker-end="url(#red)"/>
-    <text x="190" y="190" text-anchor="middle" font-size="13" fill="#c0392b">driving stress</text>
+    <text x="144" y="205" text-anchor="end" font-size="13" fill="#c0392b">driving stress</text>
     <line x1="230" y1="282" x2="150" y2="282" stroke="#2c6e2c" stroke-width="3" marker-end="url(#green)"/>
     <text x="190" y="314" text-anchor="middle" font-size="13" fill="#2c6e2c">resistance at the bed</text>
     <text x="190" y="340" text-anchor="middle" font-size="13">neighbouring columns do not push or pull</text>
@@ -35,9 +35,9 @@
     <text x="200" y="140" text-anchor="middle" font-size="13" fill="#c0392b">driving stress</text>
     <line x1="120" y1="200" x2="166" y2="200" stroke="#2471a3" stroke-width="3" marker-end="url(#blue)"/>
     <line x1="280" y1="200" x2="234" y2="200" stroke="#2471a3" stroke-width="3" marker-end="url(#blue)"/>
-    <text x="80" y="122" text-anchor="middle" font-size="13" fill="#2471a3">stretching and</text>
-    <text x="80" y="138" text-anchor="middle" font-size="13" fill="#2471a3">shearing stresses</text>
-    <text x="80" y="154" text-anchor="middle" font-size="13" fill="#2471a3">from neighbours</text>
+    <text x="80" y="104" text-anchor="middle" font-size="13" fill="#2471a3">stretching and</text>
+    <text x="80" y="120" text-anchor="middle" font-size="13" fill="#2471a3">shearing stresses</text>
+    <text x="80" y="136" text-anchor="middle" font-size="13" fill="#2471a3">from neighbours</text>
     <text x="200" y="262" text-anchor="middle" font-size="13" fill="#2471a3">little or no drag underneath</text>
     <text x="200" y="340" text-anchor="middle" font-size="13">one big coupled problem for the whole domain</text>
   </g>
