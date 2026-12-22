@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 330" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <rect width="920" height="330" rx="8" fill="#ffffff"/>
+  <defs>
+    <marker id="et-ax" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#333333"/></marker>
+  </defs>
+  <text x="275.0" y="34" text-anchor="middle" font-size="16" font-weight="bold">Temperature</text>
+  <rect x="110" y="70" width="190" height="200" fill="#e4eef7"/>
+  <rect x="300" y="70" width="140" height="200" fill="#f6e3cf"/>
+  <text x="205.0" y="90" text-anchor="middle" fill="#2471a3">cold</text>
+  <text x="370.0" y="90" text-anchor="middle" fill="#b9770e">temperate</text>
+  <line x1="110" y1="270" x2="450" y2="270" stroke="#333333" stroke-width="1.5" marker-end="url(#et-ax)"/>
+  <line x1="110" y1="270" x2="110" y2="60" stroke="#333333" stroke-width="1.5" marker-end="url(#et-ax)"/>
+  <line x1="300" y1="70" x2="300" y2="270" stroke="#555555" stroke-width="1" stroke-dasharray="5 4"/>
+  <text x="300" y="290" text-anchor="middle">Eₚₘ</text>
+  <text x="448" y="290" text-anchor="end">enthalpy E</text>
+  <text x="100" y="54" text-anchor="start">temperature T</text>
+  <polyline points="110.0,246.0 300.0,120.0 440.0,120.0" fill="none" stroke="#c0392b" stroke-width="3"/>
+  <line x1="105" y1="120.0" x2="110" y2="120.0" stroke="#333333"/>
+  <text x="101" y="125.0" text-anchor="end">Tₚₘ</text>
+  <text x="235" y="236" text-anchor="middle" fill="#c0392b">slope 1 / cᵢ</text>
+  <text x="685.0" y="34" text-anchor="middle" font-size="16" font-weight="bold">Water fraction</text>
+  <rect x="520" y="70" width="190" height="200" fill="#e4eef7"/>
+  <rect x="710" y="70" width="140" height="200" fill="#f6e3cf"/>
+  <text x="615.0" y="90" text-anchor="middle" fill="#2471a3">cold</text>
+  <text x="780.0" y="90" text-anchor="middle" fill="#b9770e">temperate</text>
+  <line x1="520" y1="270" x2="860" y2="270" stroke="#333333" stroke-width="1.5" marker-end="url(#et-ax)"/>
+  <line x1="520" y1="270" x2="520" y2="60" stroke="#333333" stroke-width="1.5" marker-end="url(#et-ax)"/>
+  <line x1="710" y1="70" x2="710" y2="270" stroke="#555555" stroke-width="1" stroke-dasharray="5 4"/>
+  <text x="710" y="290" text-anchor="middle">Eₚₘ</text>
+  <text x="858" y="290" text-anchor="end">enthalpy E</text>
+  <text x="510" y="54" text-anchor="start">water fraction ω</text>
+  <polyline points="520.0,270.0 710.0,270.0 850.0,160.0" fill="none" stroke="#c0392b" stroke-width="3"/>
+  <line x1="515" y1="270" x2="520" y2="270" stroke="#333333"/>
+  <text x="511" y="275" text-anchor="end">0</text>
+  <text x="780" y="175" text-anchor="middle" fill="#c0392b">slope 1 / L</text>
+</svg>

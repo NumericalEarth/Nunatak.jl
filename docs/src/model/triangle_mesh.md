@@ -60,6 +60,8 @@ the velocity at the segment midpoint, and adds the surface mass balance minus th
 evaluated from both of its nodes with opposite signs, so volume is conserved to round-off without atomic
 operations. The boundary of the mesh is closed so far, ice fronts included.
 
+![The median-dual cell of a node and the face through which the upwind flux to a neighbour passes](../assets/schematics/triangle_dual_cell.svg)
+
 ## Time stepping
 
 `IceSheetModel(mesh; rheology, friction, bed, surface_mass_balance, basal_melt_rate)` holds the thickness, bed,
@@ -78,3 +80,5 @@ element and ``\varphi`` is the grounded part of the node's median-dual cell. Ins
 triangles, from the node to an edge midpoint and the centroid, each a sixth of the element, on which the grounded
 part of a linear ``f`` is exact. ``\varphi`` then moves continuously as the grounding line crosses an element; it
 scales the basal drag by ``\varphi`` and the basal melt by ``1 - \varphi``, as on a grid.
+
+![The grounded part of a node's median-dual cell inside one element crossed by the grounding line](../assets/schematics/triangle_grounded_fraction.svg)

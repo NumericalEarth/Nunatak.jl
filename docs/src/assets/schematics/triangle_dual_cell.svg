@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 470" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <rect x="0" width="460" height="470" rx="8" fill="#ffffff"/>
+  <defs><marker id="tm-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#c0392b"/></marker></defs>
+  <text x="220" y="34" text-anchor="middle" font-size="16" font-weight="bold">Median-dual cell of a node</text>
+  <polygon points="282.5,250.0 282.5,216.6 251.3,200.0 218.2,180.5 186.1,195.7 157.4,213.8 160.0,250.0 157.7,285.6 186.6,303.4 217.1,319.1 249.0,300.2 281.0,283.5" fill="#cfe3f2" stroke="#2471a3" stroke-width="1.5"/>
+  <polygon points="220.0,250.0 345.0,250.0 282.5,149.9" fill="none" stroke="#4d6e86" stroke-width="1.5"/>
+  <polygon points="220.0,250.0 282.5,149.9 152.2,141.4" fill="none" stroke="#4d6e86" stroke-width="1.5"/>
+  <polygon points="220.0,250.0 152.2,141.4 100.0,250.0" fill="none" stroke="#4d6e86" stroke-width="1.5"/>
+  <polygon points="220.0,250.0 100.0,250.0 153.2,356.9" fill="none" stroke="#4d6e86" stroke-width="1.5"/>
+  <polygon points="220.0,250.0 153.2,356.9 278.0,350.5" fill="none" stroke="#4d6e86" stroke-width="1.5"/>
+  <polygon points="220.0,250.0 278.0,350.5 345.0,250.0" fill="none" stroke="#4d6e86" stroke-width="1.5"/>
+  <line x1="282.5" y1="250.0" x2="282.5" y2="216.6" stroke="#c0392b" stroke-width="3"/>
+  <line x1="282.5" y1="233.3" x2="316.5" y2="233.3" stroke="#c0392b" stroke-width="2" marker-end="url(#tm-arrow)"/>
+  <circle cx="345.0" cy="250.0" r="4" fill="#4d6e86"/>
+  <circle cx="282.5" cy="149.9" r="4" fill="#4d6e86"/>
+  <circle cx="152.2" cy="141.4" r="4" fill="#4d6e86"/>
+  <circle cx="100.0" cy="250.0" r="4" fill="#4d6e86"/>
+  <circle cx="153.2" cy="356.9" r="4" fill="#4d6e86"/>
+  <circle cx="278.0" cy="350.5" r="4" fill="#4d6e86"/>
+  <circle cx="220" cy="250" r="5" fill="#2c3e50"/>
+  <circle cx="282.5" cy="250.0" r="3.5" fill="#ffffff" stroke="#2c3e50" stroke-width="1.5"/>
+  <circle cx="282.5" cy="216.6" r="3.5" fill="#ffffff" stroke="#2c3e50" stroke-width="1.5"/>
+  <text x="186" y="270" text-anchor="middle" font-size="13">node i</text>
+  <text x="355.0" y="255.0">node j</text>
+  <line x1="286.5" y1="254.0" x2="326.5" y2="284.0" stroke="#2c3e50" stroke-width="1"/>
+  <text x="329.5" y="294.0" font-size="12" fill="#2c3e50">edge midpoint</text>
+  <text x="292.5" y="210.6" font-size="12" fill="#2c3e50">centroid</text>
+  <text x="220" y="412" text-anchor="middle" fill="#2471a3">blue: the cell of node i, a third of each element around it</text>
+  <text x="220" y="432" text-anchor="middle" fill="#c0392b">red: the face between the cells of i and j, with its normal;</text>
+  <text x="220" y="450" text-anchor="middle" fill="#c0392b">the upwind thickness flux crosses it</text>
+</svg>
