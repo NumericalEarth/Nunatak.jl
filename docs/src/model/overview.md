@@ -73,6 +73,8 @@ Sea level is at ``z = 0``. From ``H`` and the bed ``b`` the model diagnoses
   or the till effective pressure from the basal water with `TillEffectivePressure`;
 - the ice mask ``\mu``, which removes ice-free cells from the stress balance.
 
+![Cross-section of grounded and floating ice with the surface, bed, thickness, sea level, grounded fraction and ice mask](../assets/schematics/geometry.svg)
+
 ## One time step
 
 `IceSheetModel` works with Oceananigans' `Simulation`, `run!`, output writers, `Checkpointer` and
