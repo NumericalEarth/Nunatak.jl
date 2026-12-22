@@ -17,8 +17,6 @@ fraction ``\phi \in [0, 1]`` moves continuously as the grounding line crosses a 
 - Sub-shelf melt is scaled by ``1 - \phi``.
 - The surface is ``s = \max(b + H, (1 - \rho_i/\rho_w) H)``.
 
-![Grounded fraction from the flotation function interpolated between cell centres, and the driving stress split at the grounding line](../assets/schematics/grounded_fraction.svg)
-
 With `SubgridGroundedFraction(driving_stress = true)` the driving stress on a velocity face whose two centres lie on
 opposite sides of the grounding line is split there too. The grounding line sits at ``\theta = f_1 / (f_1 - f_2)`` along
 the segment, where the ice is at flotation with thickness ``H^g = H_1 + \theta (H_2 - H_1)`` and surface
@@ -31,14 +29,14 @@ the segment, where the ice is at flotation with thickness ``H^g = H_1 + \theta (
 with ``\Delta`` the face width. This captures the kink of the surface at the grounding line instead of averaging
 across it. The option is off by default.
 
+![Grounded fraction from the flotation function interpolated between cell centres, and the driving stress split at the grounding line](../assets/schematics/grounded_fraction.svg)
+
 Without a grounding treatment (`grounding = nothing`) all ice rests on the bed and ``s = b + H``.
 
 ## Ice masks
 
 The ice mask ``\mu`` scales the depth-integrated viscosity, so cells with ``\mu = 0`` are ice free and drop out of the
 stress balance.
-
-![The smooth ice mask as a function of thickness, and a calving front with a partially filled cell](../assets/schematics/ice_front.svg)
 
 **[`SmoothIceMask`](@ref)** (the default) rises from 0 at `minimum_thickness` to 1 at
 `minimum_thickness + transition_thickness` as a cubic smoothstep, so it is continuously differentiable in ``H``. The
@@ -69,6 +67,8 @@ partial cell has no stress balance of its own and takes ``c`` from its full neig
 empties, the rate laws pass the retreat it could not take, shared equally, to its neighbours that hold ice; what
 they cannot take passes on in turn, up to `passes` times, and only what is left after the last pass is lost. The
 removed thickness accumulates in `calved_thickness`, which closes the volume budget.
+
+![The smooth ice mask as a function of thickness, and a calving front with a partially filled cell](../assets/schematics/ice_front.svg)
 
 - **[`ThicknessThresholdCalving`](@ref)** removes, in one step, a front cell whose ice is thinner than `thickness`.
 - **[`EigenCalving`](@ref)** [Levermann2012](@citep) retreats at ``c = K \max(\dot\varepsilon_1, 0) \max(\dot\varepsilon_2, 0)``,
