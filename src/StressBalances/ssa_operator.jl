@@ -54,6 +54,18 @@ function ssa_operator!(q, p, η̄H, η̄Hᶠᶠ, βᵘ, βᵛ, args...)
     return nothing
 end
 
+function zero_identity_rows!(x, ::typeof(ssa_operator!), η̄H, args...)
+    grid = η̄H.grid
+    launch!(architecture(grid), grid, :xyz, _zero_identity_rows!, x.u, x.v, η̄H, grid)
+    return x
+end
+
+@kernel function _zero_identity_rows!(u, v, η̄H, grid)
+    i, j, k = @index(Global, NTuple)
+    @inbounds u[i, j, k] = ifelse(inactiveᶠᶜᶜ(i, j, k, grid, η̄H), zero(grid), u[i, j, k])
+    @inbounds v[i, j, k] = ifelse(inactiveᶜᶠᶜ(i, j, k, grid, η̄H), zero(grid), v[i, j, k])
+end
+
 const SideWalls = Union{FreeSlipWalls, NoSlipWalls}
 
 side_walls() = throw(ArgumentError("the coefficients must include the side walls, FreeSlipWalls() or NoSlipWalls()"))

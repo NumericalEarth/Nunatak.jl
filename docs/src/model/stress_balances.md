@@ -2,6 +2,7 @@
 
 Three approximations of the Stokes equations are available. The depth-integrated ones (SSA and DIVA) share a single
 velocity operator and solver; the shallow-ice approximation needs no linear solve.
+[How ice flows](ice_flow_basics.md) introduces the three, with schematics, for readers new to ice-sheet modelling.
 
 ## Shallow-ice approximation
 
@@ -72,5 +73,9 @@ reconstructed. SSA is the special case ``F_2 = 0``. For uniform ``\eta``, ``\bar
 - **Calving fronts.** At a face with ice on one side only, the driving stress is replaced by the net front force
   ``\Delta \, g (\rho_i H^2 - \rho_w D^2) / 2`` of the ice cell, with ``D`` its depth below sea level, so the front
   feels the ocean pressure.
+- **Surface slope cap.** `DepthIntegrated(; maximum_surface_slope)` clamps the driving stress at each face, including
+  grounding-line faces, to ``\rho_i g H S_{max}`` per unit area. On coarse grids neighbouring cells can differ in surface
+  height by kilometres where a grounded cell on a high bed meets a floating one, and the cap keeps those faces from
+  setting the time step. Front forces are not capped.
 - **Ice-free cells** add no stiffness. Velocity points with ice-free cells on both sides are removed from the solve
   like walls, so the operator stays symmetric as the ice extent changes.

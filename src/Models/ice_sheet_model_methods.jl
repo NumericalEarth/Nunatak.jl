@@ -119,17 +119,24 @@ update_velocities!(model, ::Nothing) = nothing
 update_velocities!(model, solver::StressBalanceSolver) = update_velocities!(model, solver, model.stress_balance)
 
 function update_velocities!(model, solver::StressBalanceSolver, ::SSA)
+    x = VelocityVector(model.velocities.u, model.velocities.v)
+    τ, coefficients = ssa_problem!(model)
+    solver.iteration = picard_solve!(x, solver.picard, solver.linear_solver, update_stress_balance_coefficients!, τ, coefficients...)
+    extend_depth_average!(model.velocities)
+    return nothing
+end
+
+# The driving stress and the coefficients that each Picard iteration updates in place.
+function ssa_problem!(model)
     (; H, s, φᵘ, φᵛ, N, ice_mask) = model.geometry
     (; ησ, η̄H, η̄Hᶠᶠ, F₂, βᵘ, βᵛ, τᵘ, τᵛ) = model.auxiliary
     constants = model.constants
     τ = VelocityVector(τᵘ, τᵛ)
-    x = VelocityVector(model.velocities.u, model.velocities.v)
     b = grounding_line_bed(model.grounding, model.bed)
-    compute_driving_stress!(τ, H, s, constants.ice_density, constants.ocean_density, constants.gravitational_acceleration, ice_mask, b)
+    compute_driving_stress!(τ, H, s, constants.ice_density, constants.ocean_density, constants.gravitational_acceleration, ice_mask, b,
+                            model.stress_balance.maximum_surface_slope)
     coefficients = (η̄H, η̄Hᶠᶠ, βᵘ, βᵛ, ησ, F₂, H, model.rheology, model.friction, φᵘ, φᵛ, N, ice_mask, model.stress_balance.side_walls)
-    solver.iteration = picard_solve!(x, solver.picard, solver.linear_solver, update_stress_balance_coefficients!, τ, coefficients...)
-    extend_depth_average!(model.velocities)
-    return nothing
+    return τ, coefficients
 end
 
 function update_velocities!(model, solver::StressBalanceSolver, ::DIVA)
@@ -140,7 +147,8 @@ function update_velocities!(model, solver::StressBalanceSolver, ::DIVA)
     τ = VelocityVector(τᵘ, τᵛ)
     x = VelocityVector(model.velocities.u, model.velocities.v)
     b = grounding_line_bed(model.grounding, model.bed)
-    compute_driving_stress!(τ, H, s, constants.ice_density, constants.ocean_density, constants.gravitational_acceleration, ice_mask, b)
+    compute_driving_stress!(τ, H, s, constants.ice_density, constants.ocean_density, constants.gravitational_acceleration, ice_mask, b,
+                            model.stress_balance.maximum_surface_slope)
     coefficients = (η̄H, η̄Hᶠᶠ, βᵘ, βᵛ, ησ, F₂, H, model.rheology, model.friction, φᵘ, φᵛ, N, ice_mask, βᵇᵘ, βᵇᵛ, uᵇ, vᵇ, model.stress_balance.side_walls)
     solver.iteration = picard_solve!(x, solver.picard, solver.linear_solver, update_diva_coefficients!, τ, coefficients...)
     fill_halo_regions!(ησ)

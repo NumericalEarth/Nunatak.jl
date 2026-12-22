@@ -138,3 +138,33 @@ end
     set!(model; H = (x, y) -> 1200 + x / 1e2)
     @test velocity() != u₄
 end
+
+@testset "Velocity solves at the final stage" begin
+    grid = RectilinearGrid(arch; size = (32, 4), halo = (4, 4), x = (0, 1e5), y = (0, 1.25e4), topology = (Bounded, Bounded, Flat))
+    rheology = GlenFlowLaw(grid; rate_factor = 1e-24)
+    friction = WeertmanFriction(grid; coefficient = 1e12, exponent = 1)
+    build(schedule) = IceSheetModel(grid; rheology, friction, surface_mass_balance = 1e-7,
+                                    velocity_solver = StressBalanceSolver(grid; schedule))
+    final, every = build(FinalStage()), build(IterationInterval(1))
+
+    sparse = FinalStage(IterationInterval(2))
+    for iteration in (0, 1, 2), stage in 1:3
+        final.clock.iteration, final.clock.stage = iteration, stage
+        @test final.velocity_solver.schedule(final) == (iteration == 0 || stage == 3)
+        @test sparse(final) == (iteration == 0 || (iteration == 2 && stage == 3))
+    end
+    final.clock.iteration, final.clock.stage = 0, 1
+
+    for model in (final, every)
+        set!(model; H = (x, y) -> 1000 + x / 1e2)
+        foreach(_ -> time_step!(model, 3e7), 1:3)
+    end
+    H_final, H_every = Array(interior(final.geometry.H)), Array(interior(every.geometry.H))
+    @test H_final != H_every
+    @test H_final ≈ H_every rtol = 1e-4
+
+    # The velocities after a step are those of its final thickness.
+    fresh = build(FinalStage())
+    set!(fresh; H = final.geometry.H)
+    @test Array(interior(final.velocities.u)) ≈ Array(interior(fresh.velocities.u)) rtol = 1e-5
+end
