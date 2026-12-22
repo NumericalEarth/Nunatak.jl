@@ -30,8 +30,8 @@ _, J = autodiff(set_runtime_activity(ReverseWithPrimal), cost, Active, Duplicate
 ∂J_∂b = dmodel.bed                      # ... the bed
 ```
 
-The [friction inversion example](literated/friction_inversion.md) uses this with L-BFGS to recover a basal friction
-field from noisy surface velocities.
+The [inversion toolkit](inversions.md) wraps this pattern, and the [friction inversion example](literated/friction_inversion.md)
+uses it with L-BFGS to recover a basal friction field from noisy surface velocities.
 
 ## The velocity solve
 

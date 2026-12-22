@@ -95,3 +95,16 @@ end
 end
 
 toy_mesh_mass_operator!(q, p, mesh) = (q.u.data .= mesh.node_area .* p.u.data; q.v.data .= mesh.node_area .* p.v.data; nothing)
+
+function inversion_ice_stream(arch; Nx = 12, Ny = 6, Lx = 120e3, Ly = 60e3)
+    grid = RectilinearGrid(arch; size = (Nx, Ny), halo = (4, 4), x = (0, Lx), y = (0, Ly), topology = (Bounded, Bounded, Flat))
+    velocity_solver = StressBalanceSolver(grid; linear_iteration_control = Convergence(; reltol = 1e-12, maxiter = 10_000),
+                                          picard_iteration_control = FixedIterations(20))
+    model = IceSheetModel(grid; velocity_solver,
+                          rheology = GlenFlowLaw(grid; rate_factor = 1e-24),
+                          friction = WeertmanFriction(grid; coefficient = 3e6),
+                          grounding = SubgridGroundedFraction(),
+                          bed = (x, y) -> 100 - 1e-2 * x)
+    set!(model; H = (x, y) -> ifelse(x < 100e3, 1500 - 7e-3 * x - 200 * ((y - Ly / 2) / (Ly / 2))^2, zero(x)))
+    return model
+end
