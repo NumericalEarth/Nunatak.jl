@@ -155,6 +155,41 @@ julia> extrema(interior(λ.v))
 adjoint_solve!(λ, solver::VelocityConjugateGradientSolver, b, args...) =
     conjugate_gradient!(λ, solver.adjoint_operation!, solver, b, args...)
 
+"""
+$(TYPEDSIGNATURES)
+
+Zero `x` on the rows where `operation!` is the identity, such as the wall and ice-free velocity points of
+`ssa_operator!`. These points are not unknowns of the solve, so a right-hand side there does not change the
+solution elsewhere, but it would enter the initial residual that sets the relative tolerance of the conjugate gradient.
+Without a method for `operation!`, `x` is left unchanged.
+
+```jldoctest
+julia> using Oceananigans, Nunatak
+
+julia> using Oceananigans.BoundaryConditions: fill_halo_regions!
+
+julia> using Nunatak: ssa_operator!, zero_identity_rows!
+
+julia> grid = RectilinearGrid(size = (4, 4), x = (0, 1), y = (0, 1), topology = (Periodic, Periodic, Flat));
+
+julia> η̄H = Field{Center, Center, Nothing}(grid);
+
+julia> set!(η̄H, (x, y) -> abs(x - 1/2) < 1/4 ? 0 : 1); fill_halo_regions!(η̄H);
+
+julia> x = fill!(VelocityVector(grid), 1);
+
+julia> zero_identity_rows!(x, ssa_operator!, η̄H);
+
+julia> interior(x.u)[:, 1, 1] # the face between the two ice-free cells is not an unknown
+4-element Vector{Float64}:
+ 1.0
+ 1.0
+ 0.0
+ 1.0
+```
+"""
+zero_identity_rows!(x, operation!, args...) = x
+
 function conjugate_gradient!(x, operation!, solver, b, args...)
     r = solver.residual
     z = solver.preconditioned_residual

@@ -1,3 +1,4 @@
+using Oceananigans.Advection: cell_advection_timescale
 using Nunatak: enthalpy, temperature, water_fraction, pressure_melting_enthalpy, pressure_melting_temperature
 
 function column_model(; H₀ = 1000, Nσ = 10, bed_refinement = 1, geothermal_flux = 0.042, surface_temperature = 243.15,
@@ -247,6 +248,16 @@ simpson(f, a, b; N = 4000) = (b - a) / 3N * (f(a) + f(b) + sum((isodd(n) ? 4 : 2
         @test column(sparse.thermodynamics.state.E) == column(every_step.thermodynamics.state.E)
     end
 
+    @testset "Layer velocities over the energy interval bound the time step" begin
+        U, Δx = 1e-5, 1e3 / 4
+        for N in (1, 4)
+            model = column_model(; size = (4, 1), schedule = IterationInterval(N))
+            set!(model; u = U / 2)
+            set!(model.velocities.uσ, U)
+            @test cell_advection_timescale(model) ≈ Δx / (N * U)
+        end
+    end
+
     @testset "update_state! outside a time step does not step the energy" begin
         model = column_model()
         time_step!(model, 1e9)
@@ -466,5 +477,21 @@ simpson(f, a, b; N = 4000) = (b - a) / 3N * (f(a) + f(b) + sum((isodd(n) ? 4 : 2
             end
         end
         @test Array(interior(plain.geometry.H)) == Array(interior(thermal.geometry.H))
+    end
+
+    @testset "advection = nothing keeps the thickness under accumulation and melt while the energy evolves" begin
+        grid = RectilinearGrid(arch; size = (8, 8), halo = (4, 4), x = (0, 8e4), y = (0, 8e4), topology = (Periodic, Periodic, Flat))
+        thermodynamics = EnthalpyThermodynamics(grid; geothermal_flux = 0.05, surface_temperature = 243.15)
+        model = IceSheetModel(grid; thermodynamics, velocity_solver = nothing, advection = nothing, surface_mass_balance = 1e-8,
+                              basal_melt_rate = 2e-9, constants = IceSheetConstants(grid; ice_density = 910))
+        set!(model; H = (x, y) -> 1000 + 200 * sin(2π * x / 8e4), u = 1e-6, T = 250)
+        H₀, E₀ = Array(interior(model.geometry.H)), Array(interior(model.thermodynamics.state.E))
+        for _ in 1:3
+            time_step!(model, 1e9)
+        end
+        E = Array(interior(model.thermodynamics.state.E))
+        @test Array(interior(model.geometry.H)) == H₀
+        @test all(isfinite, E)
+        @test E != E₀
     end
 end

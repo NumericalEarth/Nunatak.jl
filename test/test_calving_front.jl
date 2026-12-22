@@ -20,6 +20,21 @@ using Nunatak: compute_driving_stress!
         end
     end
 
+    @testset "Front force is scaled by the mask like the stiffness" begin
+        Nx, Ny = 6, 4
+        grid = RectilinearGrid(arch; size = (Nx, Ny), x = (0, 6e3), y = (0, 4e3), topology = (Bounded, Bounded, Flat))
+        ρᵢ, ρw, g, H₀, μ₀ = 918, 1028, 9.81, 1, 1e-6
+        H, s, μ = CenterField(grid), CenterField(grid), CenterField(grid)
+        set!(H, (x, y) -> ifelse(x < 3e3, H₀, 0))
+        set!(μ, (x, y) -> ifelse(x < 3e3, μ₀, 0))
+        set!(s, (x, y) -> ifelse(x < 3e3, H₀ * (1 - ρᵢ / ρw), 0))
+        fill_halo_regions!((H, s, μ))
+        τ = VelocityVector(grid)
+        compute_driving_stress!(τ, H, s, ρᵢ, ρw, g, μ)
+        D = ρᵢ * H₀ / ρw
+        @test Array(interior(τ.u))[4, :, 1] ≈ fill(μ₀ * 1e3 * g * (ρᵢ * H₀^2 - ρw * D^2) / 2, Ny)
+    end
+
     @testset "Confined floating shelf matches the analytic spreading rate" begin
         L, x_front, H₀, A, Nx = 64e3, 40e3, 500, 1e-24, 32
         grid = RectilinearGrid(arch; size = (Nx, 4), halo = (4, 4), x = (0, L), y = (0, 4L / Nx), topology = (Bounded, Bounded, Flat))

@@ -14,12 +14,18 @@ end
     set!(η̄H, (x, y) -> 1 + x * y)
     set!(β, (x, y) -> 0.1 + x / 4)
 
+    # Symmetric on velocities that vanish at constrained nodes, where the conjugate-gradient search directions live
     p, q = random_node_vector(mesh, 1.3), random_node_vector(mesh, 2.7)
+    Nunatak.zero_open_boundary_faces!(p)
+    Nunatak.zero_open_boundary_faces!(q)
     Ap, Aq = VelocityVector(mesh), VelocityVector(mesh)
     triangle_ssa_operator!(Ap, p, η̄H, β)
     triangle_ssa_operator!(Aq, q, η̄H, β)
     @test dot(Ap, q) ≈ dot(p, Aq) rtol = 1e-12
     @test dot(Ap, p) > 0
+
+    p = random_node_vector(mesh, 1.3)
+    triangle_ssa_operator!(Ap, p, η̄H, β)
 
     xc, yc = Array(mesh.x), Array(mesh.y)
     constrained_u, constrained_v = Array(mesh.constrained_u), Array(mesh.constrained_v)
@@ -131,4 +137,66 @@ end
     @test difference < 1e-2
     # One-way diagonals break the y-symmetry; the spurious v converges at second order (2.5e-4 of max u at N = 16)
     @test maximum(abs, Array(interior(velocity.v))) < 1e-3 * maximum(abs, structured)
+end
+
+@testset "Prescribed boundary velocities on a triangle mesh give the linear flow they bound" begin
+    N, L = 8, 40e3
+    mesh = split_square_mesh(N, L; arch)
+    geometry, auxiliary = ice_sheet_geometry(mesh), ice_sheet_auxiliary_fields(mesh)
+    set!(geometry.H, 500)
+    set!(geometry.b, -2000)
+    solver = StressBalanceSolver(mesh; linear_iteration_control = Convergence(; reltol = 1e-12, maxiter = 10_000),
+                                 picard_iteration_control = Convergence(; reltol = 1e-10, maxiter = 500))
+    linear_u(x, y) = 1e-6 * (1 + x / L + 2y / L)
+    linear_v(x, y) = 1e-6 * (x - y) / L
+    x, y = Array(mesh.x), Array(mesh.y)
+    constrained_u, constrained_v = Array(mesh.constrained_u), Array(mesh.constrained_v)
+    velocity = VelocityVector(mesh)
+    set!(velocity.u, linear_u.(x, y) .* constrained_u)
+    set!(velocity.v, linear_v.(x, y) .* constrained_v)
+    solve_stress_balance!(velocity, solver, geometry, auxiliary, GlenFlowLaw(mesh; rate_factor = 1e-24), nothing,
+                          IceSheetConstants(mesh))
+    @test any(.!constrained_u)
+    @test maximum(abs, Array(interior(velocity.u)) .- linear_u.(x, y)) < 1e-8 * maximum(abs, linear_u.(x, y))
+    @test maximum(abs, Array(interior(velocity.v)) .- linear_v.(x, y)) < 1e-8 * maximum(abs, linear_u.(x, y))
+end
+
+@testset "A triangle sub-mesh with the parent's velocities on its boundary reproduces the parent" begin
+    N, L = 16, 64e3
+    thickness(x, y) = 1000 + x / 1e2 + 50 * sin(2π * y / L)
+    control = (linear_iteration_control = Convergence(; reltol = 1e-12, maxiter = 10_000),
+               picard_iteration_control = Convergence(; reltol = 1e-11, maxiter = 500))
+
+    function solve_slab!(velocity, mesh)
+        geometry, auxiliary = ice_sheet_geometry(mesh), ice_sheet_auxiliary_fields(mesh)
+        set!(geometry.H, thickness)
+        solve_stress_balance!(velocity, StressBalanceSolver(mesh; control...), geometry, auxiliary,
+                              GlenFlowLaw(mesh; rate_factor = 1e-24), WeertmanFriction(mesh; coefficient = 1e10, exponent = 1),
+                              IceSheetConstants(mesh))
+        return velocity
+    end
+
+    parent_mesh = split_square_mesh(N, L; arch, constrained = ((x, y) -> x == 0 || x == L, (x, y) -> y == 0 || y == L))
+    parent = solve_slab!(VelocityVector(parent_mesh), parent_mesh)
+    uᵖ, vᵖ = Array(interior(parent.u)), Array(interior(parent.v))
+
+    xᵖ, yᵖ, elementsᵖ = Array(parent_mesh.x), Array(parent_mesh.y), Array(parent_mesh.elements)
+    inside = (L / 4 .<= xᵖ .<= 3L / 4) .& (L / 4 .<= yᵖ .<= 3L / 4)
+    kept = [e for e in axes(elementsᵖ, 2) if all(inside[elementsᵖ[:, e]])]
+    nodes = findall(inside)
+    renumbered = zeros(Int, length(xᵖ))
+    renumbered[nodes] .= eachindex(nodes)
+    mesh = TriangleMesh(arch; x = xᵖ[nodes], y = yᵖ[nodes], elements = renumbered[elementsᵖ[:, kept]])
+
+    constrained_u, constrained_v = Array(mesh.constrained_u), Array(mesh.constrained_v)
+    @test count(constrained_u) == 4 * (N ÷ 2)
+    velocity = VelocityVector(mesh)
+    set!(velocity.u, uᵖ[nodes] .* constrained_u)
+    set!(velocity.v, vᵖ[nodes] .* constrained_v)
+    solve_slab!(velocity, mesh)
+
+    U = maximum(abs, uᵖ)
+    difference = max(maximum(abs, Array(interior(velocity.u)) .- uᵖ[nodes]), maximum(abs, Array(interior(velocity.v)) .- vᵖ[nodes])) / U
+    @info "Triangle sub-mesh vs parent" difference
+    @test difference < 1e-6
 end
