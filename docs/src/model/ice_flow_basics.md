@@ -15,9 +15,7 @@ make it unusual:
 - **It is much softer when warm.** Ice near its melting point deforms many times faster than ice at −30 °C, which
   is why the [thermodynamics](thermodynamics.md) matter for the flow.
 
-![An ice sheet from its divide to an ice shelf, with the regions where each approximation applies](../assets/schematics/ice_sheet_regimes.svg)
-
-A typical ice sheet, sketched above, has
+A typical ice sheet has
 
 - an **ice divide**, the high point from which ice flows outwards;
 - a slow **interior**, where the ice is frozen or stuck to the bed and moves metres per year;
@@ -54,6 +52,11 @@ about atmospheric pressure.
    for example at the edges of an ice stream or where a shelf rubs against the walls of a bay. Through these stresses
    one part of the ice holds back, or pulls, another part far away. When a shelf held in a bay slows the ice
    upstream, this is called **buttressing**.
+
+The three approximations below keep different parts of this resistance. The **shallow-ice approximation (SIA)**
+keeps bed drag and vertical shear, so each column of ice balances its own driving stress. The **shallow-shelf
+approximation (SSA)** keeps bed drag and membrane stresses, so columns push and pull on each other but do not shear
+internally. The **depth-integrated viscosity approximation (DIVA)** keeps all three.
 
 ![Force balance on a column of ice in the shallow-ice and shallow-shelf approximations](../assets/schematics/force_balance.svg)
 
@@ -132,6 +135,10 @@ After the solve, the sliding velocity at the bed and the full velocity profile t
 unsure which of the other two applies.
 
 ## Choosing a stress balance
+
+The sketch below shows where on an ice sheet each approximation applies; DIVA covers all three regions.
+
+![An ice sheet from its divide to an ice shelf, with the regions where each approximation applies](../assets/schematics/ice_sheet_regimes.svg)
 
 | | SIA | SSA | DIVA |
 |---|---|---|---|
