@@ -1,44 +1,111 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 360" width="675" height="270" font-family="Helvetica, Arial, sans-serif" font-size="15">
-  <rect width="900" height="360" rx="8" fill="#ffffff"/>
-  <defs>
-    <marker id="red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M 0 0 L 10 5 L 0 10 z" fill="#c0392b"/>
-    </marker>
-    <marker id="blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2471a3"/>
-    </marker>
-    <marker id="green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2c6e2c"/>
-    </marker>
-  </defs>
-
-  <!-- left: SIA, local balance -->
-  <g transform="translate(40, 0)">
-    <text x="190" y="36" text-anchor="middle" font-weight="bold">SIA: each column balances on its own</text>
-    <path d="M 20 110 L 360 170 L 360 270 L 20 270 Z" fill="#e8f4fb" stroke="#4d6e86" stroke-width="2"/>
-    <rect x="20" y="270" width="340" height="24" fill="#b89f84"/>
-    <path d="M 160 134.7 L 220 145.3 L 220 270 L 160 270 Z" fill="#d4e8f5" stroke="#333333" stroke-width="1.5" stroke-dasharray="4 3"/>
-    <line x1="150" y1="200" x2="240" y2="200" stroke="#c0392b" stroke-width="3" marker-end="url(#red)"/>
-    <text x="144" y="205" text-anchor="end" font-size="13" fill="#c0392b">driving stress</text>
-    <line x1="230" y1="282" x2="150" y2="282" stroke="#2c6e2c" stroke-width="3" marker-end="url(#green)"/>
-    <text x="190" y="314" text-anchor="middle" font-size="13" fill="#2c6e2c">resistance at the bed</text>
-    <text x="190" y="340" text-anchor="middle" font-size="13">neighbouring columns do not push or pull</text>
-  </g>
-
-  <!-- right: SSA, membrane stresses -->
-  <g transform="translate(470, 0)">
-    <text x="200" y="36" text-anchor="middle" font-weight="bold">SSA: columns push and pull each other</text>
-    <rect x="20" y="150" width="360" height="70" fill="#e8f4fb" stroke="#4d6e86" stroke-width="2"/>
-    <rect x="20" y="220" width="360" height="74" fill="#cfe3f3"/>
-    <path d="M 170 150 L 230 150 L 230 220 L 170 220 Z" fill="#d4e8f5" stroke="#333333" stroke-width="1.5" stroke-dasharray="4 3"/>
-    <line x1="160" y1="185" x2="240" y2="185" stroke="#c0392b" stroke-width="3" marker-end="url(#red)"/>
-    <text x="200" y="140" text-anchor="middle" font-size="13" fill="#c0392b">driving stress</text>
-    <line x1="120" y1="200" x2="166" y2="200" stroke="#2471a3" stroke-width="3" marker-end="url(#blue)"/>
-    <line x1="280" y1="200" x2="234" y2="200" stroke="#2471a3" stroke-width="3" marker-end="url(#blue)"/>
-    <text x="80" y="104" text-anchor="middle" font-size="13" fill="#2471a3">stretching and</text>
-    <text x="80" y="120" text-anchor="middle" font-size="13" fill="#2471a3">shearing stresses</text>
-    <text x="80" y="136" text-anchor="middle" font-size="13" fill="#2471a3">from neighbours</text>
-    <text x="200" y="262" text-anchor="middle" font-size="13" fill="#2471a3">little or no drag underneath</text>
-    <text x="200" y="340" text-anchor="middle" font-size="13">one big coupled problem for the whole domain</text>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 425" width="720" height="319" font-family="Helvetica, Arial, sans-serif" font-size="15">
+<rect width="960" height="425" rx="8" fill="#ffffff"/>
+<defs><marker id="red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#c0392b"/></marker><marker id="blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2471a3"/></marker><marker id="green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2c6e2c"/></marker><marker id="purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#7d3c98"/></marker></defs>
+<g transform="translate(20, 0)">
+<text x="220" y="34" text-anchor="middle" font-weight="bold">SIA: each column balances on its own</text>
+<path d="M 20 110.0 L 420 210.0 L 420 310 L 20 310 Z" fill="#e8f4fb" stroke="#4d6e86" stroke-width="2"/>
+<rect x="20" y="310" width="400" height="24" fill="#b89f84"/>
+<path d="M 180 150.0 L 250 167.5 L 250 310.0 L 180 310.0 Z" fill="#d4e8f5" stroke="#333333" stroke-width="1.5" stroke-dasharray="4 3"/>
+<path d="M 180 150.0 L 180 310.0 L 108.0 310.0 Z" fill="#7d3c98" fill-opacity="0.15" stroke="#7d3c98" stroke-width="1.2"/>
+<path d="M 250 167.5 L 250 310.0 L 314.1 310.0 Z" fill="#7d3c98" fill-opacity="0.15" stroke="#7d3c98" stroke-width="1.2"/>
+<line x1="144.0" y1="230.0" x2="178.0" y2="230.0" stroke="#7d3c98" stroke-width="2" marker-end="url(#purple)"/>
+<line x1="117.0" y1="290.0" x2="178.0" y2="290.0" stroke="#7d3c98" stroke-width="2" marker-end="url(#purple)"/>
+<line x1="282.6" y1="240.0" x2="252.0" y2="240.0" stroke="#7d3c98" stroke-width="2" marker-end="url(#purple)"/>
+<line x1="307.4" y1="295.0" x2="252.0" y2="295.0" stroke="#7d3c98" stroke-width="2" marker-end="url(#purple)"/>
+<line x1="185.0" y1="125.0" x2="252.0" y2="125.0" stroke="#c0392b" stroke-width="3" marker-end="url(#red)"/>
+<text x="217.0" y="104.0" text-anchor="middle" font-size="13" fill="#c0392b" >driving stress ρᵢ g H ∇s</text>
+<line x1="250.0" y1="322.0" x2="182.0" y2="322.0" stroke="#2c6e2c" stroke-width="3" marker-end="url(#green)"/>
+<path d="M 330 187.5 L 400 187.5 L 400 205.0" fill="none" stroke="#555555" stroke-width="1.2" stroke-dasharray="3 2"/>
+<text x="405.0" y="201.2" text-anchor="start" font-size="13" fill="#555555" >∇s</text>
+<text x="220.0" y="374.0" text-anchor="middle" font-size="13" fill="#2c6e2c" >drag at the bed holds the column back</text>
+<text x="220.0" y="392.0" text-anchor="middle" font-size="13" fill="#000000" >neighbouring columns do not push or pull</text>
+<text x="220.0" y="410.0" text-anchor="middle" font-size="13" fill="#7d3c98" >ice pressure on the sides, larger on the thicker uphill side</text>
+</g>
+<g transform="translate(500, 0)">
+<text x="220" y="34" text-anchor="middle" font-weight="bold">SSA: columns push and pull each other</text>
+<path d="M 20 110.0 L 420 210.0 L 420 310 L 20 310 Z" fill="#e8f4fb" stroke="#4d6e86" stroke-width="2"/>
+<rect x="20" y="310" width="400" height="30" fill="#b89f84"/>
+<path d="M 20 313 Q 25 316 30 313 Q 35 310 40 313 Q 45 316 50 313 Q 55 310 60 313 Q 65 316 70 313 Q 75 310 80 313 Q 85 316 90 313 Q 95 310 100 313 Q 105 316 110 313 Q 115 310 120 313 Q 125 316 130 313 Q 135 310 140 313 Q 145 316 150 313 Q 155 310 160 313 Q 165 316 170 313 Q 175 310 180 313 Q 185 316 190 313 Q 195 310 200 313 Q 205 316 210 313 Q 215 310 220 313 Q 225 316 230 313 Q 235 310 240 313 Q 245 316 250 313 Q 255 310 260 313 Q 265 316 270 313 Q 275 310 280 313 Q 285 316 290 313 Q 295 310 300 313 Q 305 316 310 313 Q 315 310 320 313 Q 325 316 330 313 Q 335 310 340 313 Q 345 316 350 313 Q 355 310 360 313 Q 365 316 370 313 Q 375 310 380 313 Q 385 316 390 313 Q 395 310 400 313 Q 405 316 410 313 Q 415 310 420 313" fill="none" stroke="#5dade2" stroke-width="1.5"/>
+<circle cx="30" cy="320" r="2.2" fill="#5dade2"/>
+<circle cx="48" cy="320" r="2.2" fill="#5dade2"/>
+<circle cx="66" cy="320" r="2.2" fill="#5dade2"/>
+<circle cx="84" cy="320" r="2.2" fill="#5dade2"/>
+<circle cx="102" cy="320" r="2.2" fill="#5dade2"/>
+<circle cx="120" cy="320" r="2.2" fill="#5dade2"/>
+<circle cx="138" cy="320" r="2.2" fill="#5dade2"/>
+<circle cx="156" cy="320" r="2.2" fill="#5dade2"/>
+<circle cx="174" cy="320" r="2.2" fill="#5dade2"/>
+<circle cx="192" cy="320" r="2.2" fill="#5dade2"/>
+<circle cx="210" cy="320" r="2.2" fill="#5dade2"/>
+<circle cx="228" cy="320" r="2.2" fill="#5dade2"/>
+<circle cx="246" cy="320" r="2.2" fill="#5dade2"/>
+<circle cx="264" cy="320" r="2.2" fill="#5dade2"/>
+<circle cx="282" cy="320" r="2.2" fill="#5dade2"/>
+<circle cx="300" cy="320" r="2.2" fill="#5dade2"/>
+<circle cx="318" cy="320" r="2.2" fill="#5dade2"/>
+<circle cx="336" cy="320" r="2.2" fill="#5dade2"/>
+<circle cx="354" cy="320" r="2.2" fill="#5dade2"/>
+<circle cx="372" cy="320" r="2.2" fill="#5dade2"/>
+<circle cx="390" cy="320" r="2.2" fill="#5dade2"/>
+<circle cx="408" cy="320" r="2.2" fill="#5dade2"/>
+<circle cx="39" cy="327" r="2.2" fill="#5dade2"/>
+<circle cx="57" cy="327" r="2.2" fill="#5dade2"/>
+<circle cx="75" cy="327" r="2.2" fill="#5dade2"/>
+<circle cx="93" cy="327" r="2.2" fill="#5dade2"/>
+<circle cx="111" cy="327" r="2.2" fill="#5dade2"/>
+<circle cx="129" cy="327" r="2.2" fill="#5dade2"/>
+<circle cx="147" cy="327" r="2.2" fill="#5dade2"/>
+<circle cx="165" cy="327" r="2.2" fill="#5dade2"/>
+<circle cx="183" cy="327" r="2.2" fill="#5dade2"/>
+<circle cx="201" cy="327" r="2.2" fill="#5dade2"/>
+<circle cx="219" cy="327" r="2.2" fill="#5dade2"/>
+<circle cx="237" cy="327" r="2.2" fill="#5dade2"/>
+<circle cx="255" cy="327" r="2.2" fill="#5dade2"/>
+<circle cx="273" cy="327" r="2.2" fill="#5dade2"/>
+<circle cx="291" cy="327" r="2.2" fill="#5dade2"/>
+<circle cx="309" cy="327" r="2.2" fill="#5dade2"/>
+<circle cx="327" cy="327" r="2.2" fill="#5dade2"/>
+<circle cx="345" cy="327" r="2.2" fill="#5dade2"/>
+<circle cx="363" cy="327" r="2.2" fill="#5dade2"/>
+<circle cx="381" cy="327" r="2.2" fill="#5dade2"/>
+<circle cx="399" cy="327" r="2.2" fill="#5dade2"/>
+<circle cx="417" cy="327" r="2.2" fill="#5dade2"/>
+<circle cx="30" cy="334" r="2.2" fill="#5dade2"/>
+<circle cx="48" cy="334" r="2.2" fill="#5dade2"/>
+<circle cx="66" cy="334" r="2.2" fill="#5dade2"/>
+<circle cx="84" cy="334" r="2.2" fill="#5dade2"/>
+<circle cx="102" cy="334" r="2.2" fill="#5dade2"/>
+<circle cx="120" cy="334" r="2.2" fill="#5dade2"/>
+<circle cx="138" cy="334" r="2.2" fill="#5dade2"/>
+<circle cx="156" cy="334" r="2.2" fill="#5dade2"/>
+<circle cx="174" cy="334" r="2.2" fill="#5dade2"/>
+<circle cx="192" cy="334" r="2.2" fill="#5dade2"/>
+<circle cx="210" cy="334" r="2.2" fill="#5dade2"/>
+<circle cx="228" cy="334" r="2.2" fill="#5dade2"/>
+<circle cx="246" cy="334" r="2.2" fill="#5dade2"/>
+<circle cx="264" cy="334" r="2.2" fill="#5dade2"/>
+<circle cx="282" cy="334" r="2.2" fill="#5dade2"/>
+<circle cx="300" cy="334" r="2.2" fill="#5dade2"/>
+<circle cx="318" cy="334" r="2.2" fill="#5dade2"/>
+<circle cx="336" cy="334" r="2.2" fill="#5dade2"/>
+<circle cx="354" cy="334" r="2.2" fill="#5dade2"/>
+<circle cx="372" cy="334" r="2.2" fill="#5dade2"/>
+<circle cx="390" cy="334" r="2.2" fill="#5dade2"/>
+<circle cx="408" cy="334" r="2.2" fill="#5dade2"/>
+<path d="M 180 150.0 L 250 167.5 L 250 310.0 L 180 310.0 Z" fill="#d4e8f5" stroke="#333333" stroke-width="1.5" stroke-dasharray="4 3"/>
+<path d="M 180 150.0 L 180 310.0 L 108.0 310.0 Z" fill="#7d3c98" fill-opacity="0.15" stroke="#7d3c98" stroke-width="1.2"/>
+<path d="M 250 167.5 L 250 310.0 L 314.1 310.0 Z" fill="#7d3c98" fill-opacity="0.15" stroke="#7d3c98" stroke-width="1.2"/>
+<line x1="144.0" y1="230.0" x2="178.0" y2="230.0" stroke="#7d3c98" stroke-width="2" marker-end="url(#purple)"/>
+<line x1="117.0" y1="290.0" x2="178.0" y2="290.0" stroke="#7d3c98" stroke-width="2" marker-end="url(#purple)"/>
+<line x1="282.6" y1="240.0" x2="252.0" y2="240.0" stroke="#7d3c98" stroke-width="2" marker-end="url(#purple)"/>
+<line x1="307.4" y1="295.0" x2="252.0" y2="295.0" stroke="#7d3c98" stroke-width="2" marker-end="url(#purple)"/>
+<line x1="185.0" y1="125.0" x2="252.0" y2="125.0" stroke="#c0392b" stroke-width="3" marker-end="url(#red)"/>
+<text x="217.0" y="104.0" text-anchor="middle" font-size="13" fill="#c0392b" >driving stress ρᵢ g H ∇s</text>
+<line x1="244.0" y1="200.0" x2="188.0" y2="200.0" stroke="#2471a3" stroke-width="3" marker-end="url(#blue)"/>
+<path d="M 330 187.5 L 400 187.5 L 400 205.0" fill="none" stroke="#555555" stroke-width="1.2" stroke-dasharray="3 2"/>
+<text x="405.0" y="201.2" text-anchor="start" font-size="13" fill="#555555" >∇s</text>
+<text x="220.0" y="374.0" text-anchor="middle" font-size="13" fill="#2c6e2c" >little or no drag: wet sediment, or the ocean under a shelf</text>
+<text x="220.0" y="392.0" text-anchor="middle" font-size="13" fill="#2471a3" >stretching and shearing between columns hold it back</text>
+<text x="220.0" y="410.0" text-anchor="middle" font-size="13" fill="#7d3c98" >ice pressure on the sides, larger on the thicker uphill side</text>
+</g>
 </svg>

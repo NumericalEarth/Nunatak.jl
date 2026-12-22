@@ -39,8 +39,10 @@ and each turns the three-dimensional problem into a two-dimensional one for the 
 Every approximation balances the same push against different kinds of resistance.
 
 **The push** is the **driving stress**, ``\tau_d = \rho_i g H \nabla s``: the weight of the column of ice (density
-``\rho_i``, gravity ``g``, thickness ``H``) times the slope of the ice surface ``s``. Ice flows down the slope of its
-*surface*, even where the bed underneath slopes the other way. Typical driving stresses are of order 100 kPa,
+``\rho_i``, gravity ``g``, thickness ``H``) times the slope of the ice surface ``s``. It is a difference in
+pressure. The pressure at any depth in the ice is the weight of the ice above it, so the uphill side of a column, under
+thicker ice, presses harder than the downhill side, and the column is pushed downhill. Ice therefore flows down the
+slope of its *surface*, even where the bed underneath slopes the other way. Typical driving stresses are of order 100 kPa,
 about atmospheric pressure.
 
 **The resistance** comes from three places:
