@@ -12,7 +12,7 @@
   <polygon points="270,150 440,150 440,293 270,265" fill="#cfe3f2"/>
   <line x1="270" y1="150" x2="440" y2="150" stroke="#2471a3" stroke-width="1.5" stroke-dasharray="6 4"/>
   <text x="446" y="154" font-size="12" fill="#2471a3">sea level</text>
-  <polygon points="40,227 440,293 440,315 40,315" fill="#b89f84"/>
+  <polygon points="40,227 440,293 440,305 40,305" fill="#b89f84"/>
   <polygon points="60,95 270,137 420,140 420,245 270,265 60,230" fill="#e8f4fb" stroke="#4d6e86" stroke-width="2"/>
   <text x="140" y="190" text-anchor="middle" font-size="13" fill="#4d6e86">grounded</text>
   <text x="360" y="200" text-anchor="middle" font-size="13" fill="#4d6e86">floating</text>
@@ -39,7 +39,7 @@
   <circle cx="240" cy="385" r="5" fill="#2c6e2c"/>
   <circle cx="360" cy="445" r="5" fill="#2c6e2c"/>
   <circle cx="270" cy="400" r="5" fill="#c0392b"/>
-  <text x="66" y="338" font-size="13" fill="#2c6e2c">f = H + (ρw / ρᵢ) b, linear between centres</text>
+  <text x="66" y="334" font-size="13" fill="#2c6e2c">f = H + (ρw / ρᵢ) b, linear between centres</text>
   <text x="225" y="358" text-anchor="middle" font-size="13">φ = 0.75</text>
   <text x="366" y="376" font-size="13">φᵘ = 0.25</text>
   <text x="44" y="388" font-size="12" fill="#2c6e2c">f &gt; 0 grounded</text>

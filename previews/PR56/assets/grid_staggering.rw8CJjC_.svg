@@ -41,7 +41,7 @@
     <rect x="74" y="224" width="12" height="12"/><rect x="224" y="224" width="12" height="12"/><rect x="374" y="224" width="12" height="12"/>
     <rect x="74" y="374" width="12" height="12"/><rect x="224" y="374" width="12" height="12"/><rect x="374" y="374" width="12" height="12"/>
   </g>
-  <text x="155" y="182" text-anchor="middle" font-size="13">(i, j)</text>
+  <text x="155" y="332" text-anchor="middle" font-size="13">(i, j)</text>
 
   <circle cx="420" cy="110" r="7" fill="#2c6e2c"/>
   <text x="434" y="106" font-size="13">centres: H, b, s,</text>
