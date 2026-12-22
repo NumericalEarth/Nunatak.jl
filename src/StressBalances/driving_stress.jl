@@ -9,6 +9,7 @@ it is scaled by the mask `μ`, so a cell that is nearly ice free is not pushed b
 When the bed `b` is given, a face whose flotation `f = H + ρw b / ρᵢ` changes sign between its two
 centers is split at the interpolated grounding line `θ = f₁ / (f₁ - f₂)`, where the ice is at flotation
 with surface `sᵍ = (1 - ρᵢ / ρw) Hᵍ`, and `τ = -Δ ρᵢ g [(H₁ + Hᵍ)(sᵍ - s₁) + (Hᵍ + H₂)(s₂ - sᵍ)] / 2`.
+Given a `maximum_surface_slope` `S`, both of these are clamped to `± Az ρᵢ g H S`; front forces are not.
 `H`, `s`, `μ` and `b` need filled halos.
 
 ```jldoctest
@@ -39,19 +40,32 @@ julia> compute_driving_stress!(τ, H, s, 1, 2, 1, nothing, b)
 
 julia> τ.u[2, 1, 1]
 0.33463541666666663
+
+julia> compute_driving_stress!(τ, H, s, 1, 2, 1, nothing, b, 0.5)
+
+julia> τ.u[2, 1, 1]
+0.046875
 ```
 """
-function compute_driving_stress!(τ, H, s, ice_density, ocean_density, gravitational_acceleration, μ = nothing, b = nothing)
+function compute_driving_stress!(τ, H, s, ice_density, ocean_density, gravitational_acceleration, μ = nothing, b = nothing,
+                                 maximum_surface_slope = nothing)
     grid = H.grid
     FT = eltype(grid)
     ρᵢ = convert(FT, ice_density)
     ρw = convert(FT, ocean_density)
     g = convert(FT, gravitational_acceleration)
+    S = convert_slope(FT, maximum_surface_slope)
     arch = architecture(grid)
-    launch!(arch, grid, size(τ.u), _compute_x_driving_stress!, τ.u, H, s, μ, b, ρᵢ, ρw, g, grid)
-    launch!(arch, grid, size(τ.v), _compute_y_driving_stress!, τ.v, H, s, μ, b, ρᵢ, ρw, g, grid)
+    launch!(arch, grid, size(τ.u), _compute_x_driving_stress!, τ.u, H, s, μ, b, S, ρᵢ, ρw, g, grid)
+    launch!(arch, grid, size(τ.v), _compute_y_driving_stress!, τ.v, H, s, μ, b, S, ρᵢ, ρw, g, grid)
     return nothing
 end
+
+convert_slope(FT, ::Nothing) = nothing
+convert_slope(FT, S) = convert(FT, S)
+
+@inline limit_stress(τ, τ¹, ::Nothing) = τ
+@inline limit_stress(τ, τ¹, S) = clamp(τ, - τ¹ * S, τ¹ * S)
 
 # Depth-integrated ice pressure minus ocean pressure on the submerged part D of a front cell (sea level at z = 0).
 @inline function front_force(i, j, k, grid, H, s, μ, ρᵢ, ρw, g)
@@ -107,20 +121,22 @@ end
 @inline x_grounding_line_stress(i, j, k, grid, H, s, ::Nothing, args...) = false, zero(grid)
 @inline y_grounding_line_stress(i, j, k, grid, H, s, ::Nothing, args...) = false, zero(grid)
 
-@kernel function _compute_x_driving_stress!(τu, H, s, μ, b, ρᵢ, ρw, g, grid)
+@kernel function _compute_x_driving_stress!(τu, H, s, μ, b, S, ρᵢ, ρw, g, grid)
     i, j, k = @index(Global, NTuple)
     wall = excludedᶠᶜᶜ(i, j, k, grid, μ)
     front, τᶠ = x_front_stress(i, j, k, grid, H, s, μ, ρᵢ, ρw, g)
     straddles, τᵍ = x_grounding_line_stress(i, j, k, grid, H, s, b, ρᵢ, ρw, g)
-    τ = - Azᶠᶜᶜ(i, j, k, grid) * ρᵢ * g * ℑxᶠᵃᵃ(i, j, k, grid, H) * ∂xᶠᶜᶜ(i, j, k, grid, s)
-    @inbounds τu[i, j, k] = ifelse(wall, zero(grid), ifelse(front, τᶠ, ifelse(straddles, τᵍ, τ)))
+    τ¹ = Azᶠᶜᶜ(i, j, k, grid) * ρᵢ * g * ℑxᶠᵃᵃ(i, j, k, grid, H)
+    τ = limit_stress(ifelse(straddles, τᵍ, - τ¹ * ∂xᶠᶜᶜ(i, j, k, grid, s)), τ¹, S)
+    @inbounds τu[i, j, k] = ifelse(wall, zero(grid), ifelse(front, τᶠ, τ))
 end
 
-@kernel function _compute_y_driving_stress!(τv, H, s, μ, b, ρᵢ, ρw, g, grid)
+@kernel function _compute_y_driving_stress!(τv, H, s, μ, b, S, ρᵢ, ρw, g, grid)
     i, j, k = @index(Global, NTuple)
     wall = excludedᶜᶠᶜ(i, j, k, grid, μ)
     front, τᶠ = y_front_stress(i, j, k, grid, H, s, μ, ρᵢ, ρw, g)
     straddles, τᵍ = y_grounding_line_stress(i, j, k, grid, H, s, b, ρᵢ, ρw, g)
-    τ = - Azᶜᶠᶜ(i, j, k, grid) * ρᵢ * g * ℑyᵃᶠᵃ(i, j, k, grid, H) * ∂yᶜᶠᶜ(i, j, k, grid, s)
-    @inbounds τv[i, j, k] = ifelse(wall, zero(grid), ifelse(front, τᶠ, ifelse(straddles, τᵍ, τ)))
+    τ¹ = Azᶜᶠᶜ(i, j, k, grid) * ρᵢ * g * ℑyᵃᶠᵃ(i, j, k, grid, H)
+    τ = limit_stress(ifelse(straddles, τᵍ, - τ¹ * ∂yᶜᶠᶜ(i, j, k, grid, s)), τ¹, S)
+    @inbounds τv[i, j, k] = ifelse(wall, zero(grid), ifelse(front, τᶠ, τ))
 end
