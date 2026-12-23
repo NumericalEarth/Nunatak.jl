@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 420" width="690" height="315" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <rect width="920" height="420" rx="8" fill="#ffffff"/>
+  <defs>
+    <marker id="ck-d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#333333"/></marker>
+    <marker id="ck-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2471a3"/></marker>
+    <marker id="ck-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#c0392b"/></marker>
+    <marker id="ck-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#b9770e"/></marker>
+  </defs>
+  <text x="460.0" y="34" text-anchor="middle" font-size="16" font-weight="bold">Checkpointed gradient through time steps</text>
+  <line x1="200" y1="62" x2="200" y2="68" stroke="#333333"/>
+  <text x="200" y="56" text-anchor="middle" font-size="12">0</text>
+  <line x1="250" y1="62" x2="250" y2="68" stroke="#333333"/>
+  <line x1="300" y1="62" x2="300" y2="68" stroke="#333333"/>
+  <line x1="350" y1="62" x2="350" y2="68" stroke="#333333"/>
+  <line x1="400" y1="62" x2="400" y2="68" stroke="#333333"/>
+  <text x="400" y="56" text-anchor="middle" font-size="12">4</text>
+  <line x1="450" y1="62" x2="450" y2="68" stroke="#333333"/>
+  <line x1="500" y1="62" x2="500" y2="68" stroke="#333333"/>
+  <line x1="550" y1="62" x2="550" y2="68" stroke="#333333"/>
+  <line x1="600" y1="62" x2="600" y2="68" stroke="#333333"/>
+  <text x="600" y="56" text-anchor="middle" font-size="12">8</text>
+  <line x1="650" y1="62" x2="650" y2="68" stroke="#333333"/>
+  <line x1="700" y1="62" x2="700" y2="68" stroke="#333333"/>
+  <line x1="750" y1="62" x2="750" y2="68" stroke="#333333"/>
+  <line x1="800" y1="62" x2="800" y2="68" stroke="#333333"/>
+  <text x="800" y="56" text-anchor="middle" font-size="12">12</text>
+  <line x1="200" y1="65" x2="800" y2="65" stroke="#333333"/>
+  <text x="814" y="69" font-size="12">time step</text>
+  <text x="170" y="110" text-anchor="end" font-weight="bold">1. forward run</text>
+  <line x1="200" y1="105" x2="796" y2="105" stroke="#2471a3" stroke-width="3" marker-end="url(#ck-b)"/>
+  <polygon points="200,96 209,105 200,114 191,105" fill="#d6e6f5" stroke="#2471a3" stroke-width="2"/>
+  <polygon points="400,96 409,105 400,114 391,105" fill="#d6e6f5" stroke="#2471a3" stroke-width="2"/>
+  <polygon points="600,96 609,105 600,114 591,105" fill="#d6e6f5" stroke="#2471a3" stroke-width="2"/>
+  <text x="814" y="110">cost J</text>
+  <text x="400" y="135" text-anchor="middle" font-size="12" fill="#2471a3">store a checkpoint every checkpoint_interval steps, no tape</text>
+  <text x="170" y="190" text-anchor="end" font-weight="bold">2. segment 8–12</text>
+  <polygon points="600,165 609,174 600,183 591,174" fill="#d6e6f5" stroke="#2471a3" stroke-width="2"/>
+  <line x1="612" y1="174" x2="796" y2="174" stroke="#b9770e" stroke-width="3" marker-end="url(#ck-o)"/>
+  <line x1="796" y1="196" x2="604" y2="196" stroke="#c0392b" stroke-width="3" marker-end="url(#ck-r)"/>
+  <line x1="600" y1="207" x2="600" y2="225" stroke="#c0392b" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#ck-r)"/>
+  <circle cx="650" cy="174" r="3" fill="#b9770e"/>
+  <circle cx="700" cy="174" r="3" fill="#b9770e"/>
+  <circle cx="750" cy="174" r="3" fill="#b9770e"/>
+  <text x="170" y="252" text-anchor="end" font-weight="bold">3. segment 4–8</text>
+  <polygon points="400,227 409,236 400,245 391,236" fill="#d6e6f5" stroke="#2471a3" stroke-width="2"/>
+  <line x1="412" y1="236" x2="596" y2="236" stroke="#b9770e" stroke-width="3" marker-end="url(#ck-o)"/>
+  <line x1="596" y1="258" x2="404" y2="258" stroke="#c0392b" stroke-width="3" marker-end="url(#ck-r)"/>
+  <line x1="400" y1="269" x2="400" y2="287" stroke="#c0392b" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#ck-r)"/>
+  <circle cx="450" cy="236" r="3" fill="#b9770e"/>
+  <circle cx="500" cy="236" r="3" fill="#b9770e"/>
+  <circle cx="550" cy="236" r="3" fill="#b9770e"/>
+  <text x="170" y="314" text-anchor="end" font-weight="bold">4. segment 0–4</text>
+  <polygon points="200,289 209,298 200,307 191,298" fill="#d6e6f5" stroke="#2471a3" stroke-width="2"/>
+  <line x1="212" y1="298" x2="396" y2="298" stroke="#b9770e" stroke-width="3" marker-end="url(#ck-o)"/>
+  <line x1="396" y1="320" x2="204" y2="320" stroke="#c0392b" stroke-width="3" marker-end="url(#ck-r)"/>
+  <circle cx="250" cy="298" r="3" fill="#b9770e"/>
+  <circle cx="300" cy="298" r="3" fill="#b9770e"/>
+  <circle cx="350" cy="298" r="3" fill="#b9770e"/>
+  <line x1="800" y1="115" x2="800" y2="164" stroke="#c0392b" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#ck-r)"/>
+  <text x="810" y="145" font-size="12" fill="#c0392b">∂J/∂state</text>
+  <text x="194" y="347" font-size="12" fill="#c0392b">gradient with respect to the initial state and the parameters, in dmodel</text>
+  <line x1="90" y1="378" x2="126" y2="378" stroke="#b9770e" stroke-width="3"/>
+  <text x="134" y="383">rerun from the checkpoint under the tape</text>
+  <line x1="90" y1="402" x2="126" y2="402" stroke="#c0392b" stroke-width="3"/>
+  <text x="134" y="407">reverse pass through the taped segment</text>
+  <text x="490" y="383" fill="#7f8c8d">memory: the checkpoints plus one tape</text>
+  <text x="490" y="407" fill="#7f8c8d">cost: about two forward runs plus the reverse</text>
+</svg>

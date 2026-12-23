@@ -3,20 +3,6 @@ using Oceananigans.Operators: Azᶠᶜᶜ, Azᶜᶠᶜ
 using Oceananigans.AbstractOperations: KernelFunctionOperation
 using Oceananigans.Fields: location
 
-function ssa_coefficients(grid; η̄H = (x, y) -> 1 + x^2 + sin(2π * y)^2 / 2,
-                                β = (x, y) -> 1 + x * y)
-    η̄Hᶜᶜ = Field{Center, Center, Nothing}(grid)
-    η̄Hᶠᶠ = Field{Face, Face, Nothing}(grid)
-    βᵘ = Field{Face, Center, Nothing}(grid)
-    βᵛ = Field{Center, Face, Nothing}(grid)
-    set!(η̄Hᶜᶜ, η̄H)
-    set!(η̄Hᶠᶠ, η̄H)
-    set!(βᵘ, β)
-    set!(βᵛ, β)
-    fill_halo_regions!((η̄Hᶜᶜ, η̄Hᶠᶠ, βᵘ, βᵛ))
-    return η̄Hᶜᶜ, η̄Hᶠᶠ, βᵘ, βᵛ
-end
-
 function apply_ssa_operator(p, coefficients)
     q = VelocityVector(p.u.grid)
     fill_halo_regions!(p)
