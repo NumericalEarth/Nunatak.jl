@@ -113,15 +113,7 @@ end
     @inbounds ησ[i, j, k] = glen_viscosity(ε̇ₑ², rate_factor(i, j, k, A, structure), n)
 end
 
-"""
-$(TYPEDSIGNATURES)
-
-Compute the Glen viscosity `ησ` with the DIVA vertical shear added to the membrane strain rate,
-`ε̇ₑ² = ... + ε̇xz² + ε̇yz²` with `ε̇xz = τᵇˣ (1 - ζ) / 2η`. The basal stress `τᵇ = βᵇ uᵇ` comes from the
-friction-law drag `βᵇᵘ`, `βᵇᵛ` and the basal velocities `uᵇ`, `vᵇ`, and `η` is the previous `ησ`,
-so the shear lags one Picard iteration. Where `ησ` is still zero the shear is left out.
-All velocity and drag halos must be filled. `walls` sets the shear strain rate at the side walls.
-"""
+# Glen viscosity with the DIVA vertical shear, lagged one Picard iteration, added to the membrane strain rate
 function compute_viscosity!(ησ, rheology::GlenFlowLaw, u, v, βᵇᵘ, βᵇᵛ, uᵇ, vᵇ, walls, μ = nothing)
     grid = u.grid
     σgrid = ησ.grid

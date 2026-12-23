@@ -213,11 +213,7 @@ Base.summary(mesh::TriangleMesh) =
 
 Base.show(io::IO, mesh::TriangleMesh) = print(io, summary(mesh))
 
-"""
-$(TYPEDSIGNATURES)
-
-Launch `kernel!` over `Nwork` linear indices of `mesh` on `arch` with `args` moved to the device.
-"""
+# Launch `kernel!` over `Nwork` linear indices of `mesh` on `arch` with `args` moved to the device
 function launch!(arch, mesh::TriangleMesh, Nwork::Int, kernel!, args...)
     Nwork > 0 || return nothing
     # a static workgroup and dynamic range keep the kernel type independent of Nwork, so the launch does not allocate

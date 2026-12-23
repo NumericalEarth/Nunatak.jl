@@ -4,15 +4,6 @@ function cache_current_fields!(model::IceSheetModel)
     return nothing
 end
 
-"""
-$(TYPEDSIGNATURES)
-
-One split Runge-Kutta stage of the mass balance ∂H/∂t + ∇⋅(ūH) = a − m:
-the tendency at the current stage is stored in the time stepper, then `H = H⁻ + Δτ G`, clipped at zero.
-The thickness added by the clip in the final stage is accumulated in `clipped_thickness`. After the final stage
-the calving front advances when the masking is a `PartialCellFront`; the final stage spans the whole step.
-With `advection = nothing` the thickness and front stay fixed.
-"""
 rk_substep!(model::IceSheetModel, Δτ, callbacks) = advance_thickness!(model, model.advection, Δτ)
 
 advance_thickness!(model, ::Nothing, Δτ) = nothing
@@ -28,15 +19,7 @@ function advance_thickness!(model, advection, Δτ)
     return nothing
 end
 
-"""
-$(TYPEDSIGNATURES)
-
-Compute `G = a − m − mᵍ − ∇⋅(ūH)` with the model's advection scheme and the depth-averaged velocities.
-With a grounding-line treatment the melt acts on the floating part only, `(1 - φ) m`. The grounded melt `mᵍ`,
-the change of the basal water layer per unit time, comes from the thermodynamics when they are coupled.
-With a `PartialCellFront` the sources here act on full cells only, front cells pass no thickness on, and
-`advance_front!` applies the sources to the partially filled front cells.
-"""
+# Compute `G = a − m − mᵍ − ∇⋅(ūH)` with the model's advection scheme and the depth-averaged velocities
 function compute_thickness_tendency!(G, model::IceSheetModel)
     grid = model.grid
     update_bounds_preserving_limiter!(model.advection, grid, model.geometry.H)

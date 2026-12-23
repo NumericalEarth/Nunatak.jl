@@ -1,15 +1,7 @@
-"""
-$(TYPEDSIGNATURES)
-
-Melting temperature `Tₚₘ = T₀ - β p` at pressure `p`.
-"""
+# Melting temperature `Tₚₘ = T₀ - β p` at pressure `p`
 @inline pressure_melting_temperature(p, parameters) = parameters.melting_temperature - parameters.clausius_clapeyron * p
 
-"""
-$(TYPEDSIGNATURES)
-
-Enthalpy of ice at its melting point, `Eₚₘ = cᵢ (Tₚₘ - Tᵣ)`, at pressure `p`.
-"""
+# Enthalpy of ice at its melting point, `Eₚₘ = cᵢ (Tₚₘ - Tᵣ)`, at pressure `p`
 @inline pressure_melting_enthalpy(p, parameters) = parameters.heat_capacity * (pressure_melting_temperature(p, parameters) - parameters.reference_temperature)
 
 """
@@ -34,18 +26,10 @@ julia> (temperature(E, 1e6, parameters), water_fraction(E, 1e6, parameters))
 """
 @inline temperature(E, p, parameters) = min(pressure_melting_temperature(p, parameters), parameters.reference_temperature + E / parameters.heat_capacity)
 
-"""
-$(TYPEDSIGNATURES)
-
-Liquid water fraction `ω = (E - Eₚₘ) / L` of temperate ice, zero in cold ice.
-"""
+# Liquid water fraction `ω = (E - Eₚₘ) / L` of temperate ice, zero in cold ice
 @inline water_fraction(E, p, parameters) = max(zero(E), E - pressure_melting_enthalpy(p, parameters)) / parameters.latent_heat
 
-"""
-$(TYPEDSIGNATURES)
-
-Enthalpy of ice at temperature `T` with water fraction `ω` at pressure `p`. Temperatures above `Tₚₘ` are capped at it.
-"""
+# Enthalpy of ice at temperature `T` with water fraction `ω` at pressure `p`
 @inline function enthalpy(T, ω, p, parameters)
     T̃ = min(T, pressure_melting_temperature(p, parameters))
     return parameters.heat_capacity * (T̃ - parameters.reference_temperature) + ω * parameters.latent_heat

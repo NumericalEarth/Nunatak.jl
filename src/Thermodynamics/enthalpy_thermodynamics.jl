@@ -127,11 +127,7 @@ end
 
 Base.summary(th::EnthalpyThermodynamics) = string("EnthalpyThermodynamics(schedule = ", summary(th.schedule), ")")
 
-"""
-$(TYPEDSIGNATURES)
-
-Build the fields and the column solver of `thermodynamics` on `σgrid`, and start the enthalpy at the surface value.
-"""
+# Build the fields and the column solver of `thermodynamics` on `σgrid`, and start the enthalpy at the surface value
 function materialize_thermodynamics(thermodynamics::EnthalpyThermodynamics, grid, σgrid, clock)
     FT = eltype(grid)
 

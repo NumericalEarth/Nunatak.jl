@@ -2,12 +2,6 @@
 @inline x_shear_factor(i, j, k, grid, βᵇᵘ, F₂) = @inbounds 1 + βᵇᵘ[i, j, k] * ℑxᶠᵃᵃ(i, j, k, grid, F₂)
 @inline y_shear_factor(i, j, k, grid, βᵇᵛ, F₂) = @inbounds 1 + βᵇᵛ[i, j, k] * ℑyᵃᶠᵃ(i, j, k, grid, F₂)
 
-"""
-$(TYPEDSIGNATURES)
-
-Compute the basal velocities `uᵇ = ū / (1 + βᵇ F₂)` from the depth-averaged velocities `u`, `v`,
-the friction-law drag `βᵇᵘ`, `βᵇᵛ` and the shear integral `F₂`, whose halo must be filled.
-"""
 function compute_basal_velocities!(uᵇ, vᵇ, u, v, βᵇᵘ, βᵇᵛ, F₂)
     grid = u.grid
     arch = architecture(grid)
@@ -26,12 +20,6 @@ end
     @inbounds vᵇ[i, j, k] = v[i, j, k] / y_shear_factor(i, j, k, grid, βᵇᵛ, F₂)
 end
 
-"""
-$(TYPEDSIGNATURES)
-
-Compute the effective drag `β = βᵇ / (1 + βᵇ F₂)` that the depth-averaged velocity feels,
-from the friction-law drag `βᵇᵘ`, `βᵇᵛ` and the shear integral `F₂`, whose halo must be filled.
-"""
 function compute_effective_drag!(βᵘ, βᵛ, βᵇᵘ, βᵇᵛ, F₂)
     grid = F₂.grid
     arch = architecture(grid)
@@ -50,14 +38,6 @@ end
     @inbounds βᵛ[i, j, k] = βᵇᵛ[i, j, k] / y_shear_factor(i, j, k, grid, βᵇᵛ, F₂)
 end
 
-"""
-$(TYPEDSIGNATURES)
-
-DIVA counterpart of `update_stress_balance_coefficients!`: from the depth-averaged velocity `x`,
-diagnose the basal velocities `uᵇ`, `vᵇ` with the previous `βᵇ` and `F₂`, the friction-law drag
-`βᵇᵘ`, `βᵇᵛ` at the bed, the viscosity `ησ` with vertical shear, its column integrals, and the
-effective drag `βᵘ`, `βᵛ` passed to `ssa_operator!`. The arguments before `βᵇᵘ` match the SSA update.
-"""
 function update_diva_coefficients!(x, η̄H, η̄Hᶠᶠ, βᵘ, βᵛ, ησ, F₂, H, rheology, friction, φᵘ, φᵛ, N, μ, βᵇᵘ, βᵇᵛ, uᵇ, vᵇ, walls)
     grid = H.grid
     fill_halo_regions!(x)
@@ -79,13 +59,6 @@ overwritten_coefficients(::typeof(update_diva_coefficients!), η̄H, η̄Hᶠᶠ
 overwritten_coefficients(::typeof(update_diva_coefficients!), η̄H, η̄Hᶠᶠ, βᵘ, βᵛ, ησ, F₂, H, rheology, ::Nothing, φᵘ, φᵛ, N, μ, βᵇᵘ, βᵇᵛ, uᵇ, vᵇ, args...) =
     (η̄H, η̄Hᶠᶠ, βᵘ, βᵛ, ησ, F₂, uᵇ, vᵇ)
 
-"""
-$(TYPEDSIGNATURES)
-
-Reconstruct the DIVA vertical structure from the depth-averaged velocities: the basal velocities
-`uᵇ = ū / (1 + βᵇ F₂)` and the layer velocities `uσ = uᵇ (1 + βᵇ F₁(ζ))`, with the shear integral
-`F₁` of `ησ` interpolated to the velocity points. The halos of `ησ`, `H` and `F₂` must be filled.
-"""
 function compute_velocity_profile!(velocities, βᵇᵘ, βᵇᵛ, F₂, ησ, H)
     (; u, v, uᵇ, vᵇ, uσ, vσ) = velocities
     compute_basal_velocities!(uᵇ, vᵇ, u, v, βᵇᵘ, βᵇᵛ, F₂)

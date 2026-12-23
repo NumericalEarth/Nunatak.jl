@@ -79,12 +79,7 @@ Adapt.adapt_structure(to, x::VelocityVector) = VelocityVector(adapt(to, x.u), ad
 fill_halo_regions!(x::VelocityVector, args...; kwargs...) =
     fill_halo_regions!((x.u, x.v), args...; kwargs...)
 
-"""
-$(TYPEDSIGNATURES)
-
-`z ← a x + b y` over the `Nx × Ny` cells of each component. On `Bounded` grids the outer wall
-faces are boundary values, not unknowns, and are left untouched.
-"""
+# `z ← a x + b y` over the `Nx × Ny` cells of each component
 function linear_combination!(z::VelocityVector, a, x::VelocityVector, b, y::VelocityVector)
     linear_combination!(z.u, a, x.u, b, y.u)
     linear_combination!(z.v, a, x.v, b, y.v)
@@ -101,11 +96,7 @@ end
     @inbounds z[i, j, k] = a * x[i, j, k] + b * y[i, j, k]
 end
 
-"""
-$(TYPEDSIGNATURES)
-
-Set `x` to `y` over the interior.
-"""
+# Set `x` to `y` over the interior
 Base.copyto!(x::VelocityVector, y::VelocityVector) = linear_combination!(x, one(eltype(y.u)), y, zero(eltype(y.u)), y)
 
 function Base.fill!(x::VelocityVector, value)
@@ -114,32 +105,16 @@ function Base.fill!(x::VelocityVector, value)
     return x
 end
 
-"""
-$(TYPEDSIGNATURES)
-
-`x ← x + α y` over the interior.
-"""
+# `x ← x + α y` over the interior
 axpy!(α, y::VelocityVector, x::VelocityVector) = linear_combination!(x, one(α), x, α, y)
 
-"""
-$(TYPEDSIGNATURES)
-
-`x ← y + β x` over the interior.
-"""
+# `x ← y + β x` over the interior
 xpby!(y::VelocityVector, β, x::VelocityVector) = linear_combination!(x, one(β), y, β, x)
 
-"""
-$(TYPEDSIGNATURES)
-
-`r ← b − q` over the interior.
-"""
+# `r ← b − q` over the interior
 subtract!(r::VelocityVector, b::VelocityVector, q::VelocityVector) = linear_combination!(r, one(eltype(b.u)), b, -one(eltype(b.u)), q)
 
-"""
-$(TYPEDSIGNATURES)
-
-`z ← x / y` elementwise over the interior.
-"""
+# `z ← x / y` elementwise over the interior
 function divide!(z::VelocityVector, x::VelocityVector, y::VelocityVector)
     divide!(z.u, x.u, y.u)
     divide!(z.v, x.v, y.v)
@@ -156,12 +131,7 @@ end
     @inbounds z[i, j, k] = x[i, j, k] / y[i, j, k]
 end
 
-"""
-$(TYPEDSIGNATURES)
-
-Dot product over the `Nx × Ny` cells of each component, via the elementwise product in the
-workspace `w`. The halos and wall faces of `w` must be zero, as they are for `VelocityVector(grid)`.
-"""
+# Dot product over the `Nx × Ny` cells of each component, via the elementwise product in the workspace `w`
 function vector_dot!(w::VelocityVector, x::VelocityVector, y::VelocityVector)
     return component_dot!(w.u, x.u, y.u) + component_dot!(w.v, x.v, y.v)
 end
@@ -177,11 +147,7 @@ end
     @inbounds w[i, j, k] = x[i, j, k] * y[i, j, k]
 end
 
-"""
-$(TYPEDSIGNATURES)
-
-Zero `x` on the faces of `Open` sides, whose velocities are boundary values, not unknowns.
-"""
+# Zero `x` on the faces of `Open` sides, whose velocities are boundary values, not unknowns
 function zero_open_boundary_faces!(x::VelocityVector)
     grid = x.u.grid
     launch!(architecture(grid), grid, :xyz, _zero_open_boundary_faces!, x.u, x.v, grid)
