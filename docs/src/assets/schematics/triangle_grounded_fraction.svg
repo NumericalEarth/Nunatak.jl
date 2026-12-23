@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="460 45 460 425" width="345" height="319" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <rect x="460" y="45" width="460" height="425" rx="8" fill="#ffffff"/>
+  <defs><marker id="tm-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#c0392b"/></marker></defs>
+  <text x="690" y="74" text-anchor="middle" font-size="16" font-weight="bold">Grounded fraction on one element</text>
+  <polygon points="540.0,360.0 646.9,353.1 721.7,139.5 690.0,90.0" fill="#e3d3bf"/>
+  <polygon points="646.9,353.1 850.0,340.0 721.7,139.5" fill="#cfe3f2"/>
+  <polygon points="540.0,360.0 695.0,350.0 693.3,263.3" fill="none" stroke="#7f8c8d" stroke-width="1" stroke-dasharray="4 3"/>
+  <polygon points="540.0,360.0 615.0,225.0 693.3,263.3" fill="none" stroke="#7f8c8d" stroke-width="1" stroke-dasharray="4 3"/>
+  <polygon points="850.0,340.0 695.0,350.0 693.3,263.3" fill="none" stroke="#7f8c8d" stroke-width="1" stroke-dasharray="4 3"/>
+  <polygon points="850.0,340.0 770.0,215.0 693.3,263.3" fill="none" stroke="#7f8c8d" stroke-width="1" stroke-dasharray="4 3"/>
+  <polygon points="690.0,90.0 770.0,215.0 693.3,263.3" fill="none" stroke="#7f8c8d" stroke-width="1" stroke-dasharray="4 3"/>
+  <polygon points="690.0,90.0 615.0,225.0 693.3,263.3" fill="none" stroke="#7f8c8d" stroke-width="1" stroke-dasharray="4 3"/>
+  <polygon points="540.0,360.0 695.0,350.0 693.3,263.3 615.0,225.0" fill="none" stroke="#2c6e2c" stroke-width="2.5"/>
+  <polygon points="540.0,360.0 850.0,340.0 690.0,90.0" fill="none" stroke="#4d6e86" stroke-width="2"/>
+  <line x1="646.9" y1="353.1" x2="721.7" y2="139.5" stroke="#c0392b" stroke-width="2.5"/>
+  <circle cx="540" cy="360" r="4.5" fill="#2c3e50"/>
+  <circle cx="850" cy="340" r="4.5" fill="#2c3e50"/>
+  <circle cx="690" cy="90" r="4.5" fill="#2c3e50"/>
+  <text x="532" y="380" text-anchor="middle">node n</text>
+  <text x="612" y="182" text-anchor="end" fill="#5a4632">grounded</text>
+  <text x="612" y="200" text-anchor="end" fill="#5a4632">f &gt; 0</text>
+  <text x="775" y="290" text-anchor="middle" fill="#2471a3">f &lt; 0</text>
+  <text x="775" y="308" text-anchor="middle" fill="#2471a3">floating</text>
+  <text x="733.7" y="133.5" fill="#c0392b">grounding line, f = 0</text>
+  <text x="690" y="412" text-anchor="middle" fill="#2c6e2c">green: the part of node n's cell in this element, two sixths of it</text>
+  <text x="690" y="432" text-anchor="middle">f = H + (ρw / ρᵢ) b is linear on the element, so the grounded</text>
+  <text x="690" y="450" text-anchor="middle">area of each sixth, and φ of each node, is exact</text>
+</svg>

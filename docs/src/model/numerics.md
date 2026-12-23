@@ -11,6 +11,8 @@ and `Nσ` levels in the normalized height above the bed, ``\zeta = 1 - \sigma \i
 ``z = b + \zeta H``. `bed_refinement > 1` clusters the levels toward the bed, where the vertical shear and the
 temperate layer sit.
 
+![Positions of the variables on the C-grid, and the σ levels of an ice column clustered toward the bed](../assets/schematics/grid_staggering.svg)
+
 ## Velocity solve
 
 The depth-integrated stress balance is nonlinear in the velocity through the viscosity and the friction law. A

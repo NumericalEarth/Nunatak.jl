@@ -16,6 +16,8 @@ T = \begin{cases} T_r + E / c_i & E < E_{pm} \text{ (cold)} \\ T_{pm} & E \ge E_
 
 The temperature and water fraction set the rate factor when the rheology uses an [`ArrheniusRateFactor`](@ref).
 
+![Temperature and water fraction as functions of the enthalpy, with the cold and temperate ranges either side of the melting-point enthalpy](../assets/schematics/enthalpy_temperature.svg)
+
 ## Energy equation
 
 The enthalpy is advanced once per ice time step, after the velocity solve, with one implicit tridiagonal solve per
@@ -48,6 +50,8 @@ since the last energy step.
   is conserved.
 - With `effective_pressure = TillEffectivePressure(grid)`, ``H_w`` drains slowly, is capped at the till's capacity,
   and sets the effective pressure of the friction law; see [Rheology and sliding](rheology_and_sliding.md).
+
+![The energy budget of one ice column: transport between layers, strain heating, a temperate base that drains water, and the heat sources at the bed](../assets/schematics/enthalpy_column.svg)
 
 Set the initial state with `set!(model; E)` or `set!(model; T)`, as a function of ``(x, y, \zeta)``, a number or a
 `Field`. Otherwise the enthalpy starts at the surface value. The
