@@ -64,10 +64,13 @@ include("toy_problems.jl")
         include("test_enzyme.jl")
         include("test_triangle_enzyme.jl")
         include("test_inversion_enzyme.jl")
-        include("test_reactant.jl")
 
         @testset "Doctests" begin
             doctest(Nunatak; manual = false)
         end
+    end
+
+    if run_group("reactant") && arch isa CPU
+        include("test_reactant.jl")
     end
 end

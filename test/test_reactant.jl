@@ -1,5 +1,6 @@
 # Reactant raises KernelAbstractions kernels through CUDA.jl, whatever the target backend.
 using CUDA
+using Enzyme
 using Reactant
 using Oceananigans.Architectures: ReactantState
 using Oceananigans.TimeSteppers: update_state!
