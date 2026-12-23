@@ -4,16 +4,15 @@ $(TYPEDEF)
 Nonlinear stress-balance solver: Picard iterations around a preconditioned conjugate gradient
 solve of `ssa_operator!`.
 
-$(TYPEDFIELDS)
+- `linear_solver`: linear solver for the frozen-coefficient problem
+- `picard`: `PicardIteration`
+- `schedule`: schedule of the velocity solves in `update_state!`; the velocities stay fixed in between
+- `iteration`: Picard iterations taken by the last solve
 """
 mutable struct StressBalanceSolver{L, P, S}
-    "linear solver for the frozen-coefficient problem"
     linear_solver :: L
-    "`PicardIteration`"
     picard :: P
-    "schedule of the velocity solves in `update_state!`; the velocities stay fixed in between"
     schedule :: S
-    "Picard iterations taken by the last solve"
     iteration :: Int
 end
 
@@ -71,10 +70,9 @@ julia> StressBalanceSolver(grid; schedule = FinalStage()).schedule
 FinalStage(IterationInterval(1))
 ```
 
-$(TYPEDFIELDS)
+- `schedule`: schedule of the time steps whose final stage solves
 """
 struct FinalStage{S}
-    "schedule of the time steps whose final stage solves"
     schedule :: S
 end
 

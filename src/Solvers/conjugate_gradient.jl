@@ -3,10 +3,9 @@ $(TYPEDEF)
 
 Diagonal (Jacobi) preconditioner: `z = r / diagonal`.
 
-$(TYPEDFIELDS)
+- `diagonal`: operator diagonal as a `VelocityVector`
 """
 struct JacobiPreconditioner{D}
-    "operator diagonal as a `VelocityVector`"
     diagonal :: D
 end
 
@@ -47,28 +46,27 @@ a `VelocityVector`. The operator follows the Oceananigans convention
 `linear_operation!(q, p, args...)`; `adjoint_operation!` defaults to `linear_operation!`
 because the Picard (SSA/DIVA) operator is self-adjoint.
 
-$(TYPEDFIELDS)
+- `linear_operation!`: forward operator `linear_operation!(q, p, args...)`
+- `adjoint_operation!`: adjoint operator `adjoint_operation!(q, p, args...)`
+- `iteration_control`: `Convergence` or `FixedIterations`
+- `preconditioner`: preconditioner, `nothing` or `JacobiPreconditioner`
+- `residual`: residual
+- `preconditioned_residual`: preconditioned residual
+- `search_direction`: search direction
+- `operator_product`: operator applied to the search direction
+- `dot_workspace`: workspace for elementwise products in dot products
+- `iteration`: iterations taken by the last solve
 """
 mutable struct VelocityConjugateGradientSolver{L, AL, C, P, W}
-    "forward operator `linear_operation!(q, p, args...)`"
     linear_operation! :: L
-    "adjoint operator `adjoint_operation!(q, p, args...)`"
     adjoint_operation! :: AL
-    "`Convergence` or `FixedIterations`"
     iteration_control :: C
-    "preconditioner, `nothing` or `JacobiPreconditioner`"
     preconditioner :: P
-    "residual"
     residual :: W
-    "preconditioned residual"
     preconditioned_residual :: W
-    "search direction"
     search_direction :: W
-    "operator applied to the search direction"
     operator_product :: W
-    "workspace for elementwise products in dot products"
     dot_workspace :: W
-    "iterations taken by the last solve"
     iteration :: Int
 end
 

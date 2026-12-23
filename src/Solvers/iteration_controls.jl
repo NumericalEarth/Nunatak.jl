@@ -4,14 +4,13 @@ $(TYPEDEF)
 Iterate until the residual norm falls below `max(reltol ‖r₀‖, abstol)` or `maxiter` is reached.
 The trip count depends on the data, so reverse-mode AD goes through a custom adjoint instead.
 
-$(TYPEDFIELDS)
+- `reltol`: relative tolerance
+- `abstol`: absolute tolerance
+- `maxiter`: maximum number of iterations
 """
 struct Convergence{FT}
-    "relative tolerance"
     reltol :: FT
-    "absolute tolerance"
     abstol :: FT
-    "maximum number of iterations"
     maxiter :: Int
 end
 
@@ -35,10 +34,9 @@ $(TYPEDEF)
 Iterate exactly `iterations` times. A fixed trip count traces to straight-line code, which
 Reactant reverse mode differentiates cheaply (pattern of Breeze.jl `Solvers.FixedIterations`).
 
-$(TYPEDFIELDS)
+- `iterations`: number of iterations
 """
 struct FixedIterations
-    "number of iterations"
     iterations :: Int
 end
 
@@ -53,14 +51,13 @@ preconditioned Richardson iterations. Each step contracts the error of the deriv
 Glen's law with exponent `n` puts it near `[1/n, 1]`, so `damping = 2n / (n + 1)` is the best choice when
 `M` is accurate. The default suits `n = 3` with a multigrid preconditioner.
 
-$(TYPEDFIELDS)
+- `iterations`: number of correction steps
+- `inner_iterations`: preconditioned Richardson iterations approximating each linear solve
+- `damping`: step length
 """
 struct DampedRichardson{FT}
-    "number of correction steps"
     iterations :: Int
-    "preconditioned Richardson iterations approximating each linear solve"
     inner_iterations :: Int
-    "step length"
     damping :: FT
 end
 

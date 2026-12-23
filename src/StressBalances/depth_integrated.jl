@@ -9,14 +9,13 @@ where neighbouring cells can differ in surface height by kilometres; `nothing` a
 one velocity operator that takes the depth-integrated viscosity `η̄H` and the effective drag
 coefficient `β_eff = β / (1 + β F₂)`; SSA passes `F₂ = 0`.
 
-$(TYPEDFIELDS)
+- `shear`: vertical-shear component: `nothing` (SSA) or `DIVAShear()`
+- `side_walls`: tangential condition on `Bounded` walls: `FreeSlipWalls()` or `NoSlipWalls()`
+- `maximum_surface_slope`: largest surface slope in the driving stress, or `nothing`
 """
 struct DepthIntegrated{S, W, M}
-    "vertical-shear component: `nothing` (SSA) or `DIVAShear()`"
     shear :: S
-    "tangential condition on `Bounded` walls: `FreeSlipWalls()` or `NoSlipWalls()`"
     side_walls :: W
-    "largest surface slope in the driving stress, or `nothing`"
     maximum_surface_slope :: M
 end
 

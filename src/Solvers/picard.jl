@@ -10,14 +10,14 @@ the adjoint is the fixed point of the adjoint of one Picard step (Christianson 1
 `adjoint_iteration_control = DampedRichardson()`, differentiable correction steps follow the Picard
 iterations for reverse modes that do not apply Nunatak's Enzyme rules (Reactant).
 
-$(TYPEDFIELDS)
+- `iteration_control`: `Convergence` or `FixedIterations`
+- `adjoint_iteration_control`: `Convergence` of the fixed-point adjoint iteration, or `DampedRichardson` correction
+  steps
+- `previous_velocity`: velocity from the previous Picard iterate
 """
 struct PicardIteration{C, A, W}
-    "`Convergence` or `FixedIterations`"
     iteration_control :: C
-    "`Convergence` of the fixed-point adjoint iteration, or `DampedRichardson` correction steps"
     adjoint_iteration_control :: A
-    "velocity from the previous Picard iterate"
     previous_velocity :: W
 end
 
