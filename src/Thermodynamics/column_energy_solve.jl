@@ -44,6 +44,8 @@ per column, using finite volumes on the layers:
 Horizontal transport is explicit first-order upwind. `Q` holds vertical advection with the volume flux `W` from
 `compute_layer_volume_fluxes!`, which makes uniform `E` an exact solution, and conduction `-K ∂E/∂z` with the
 diffusivity `K` lagged. Harmonic face averaging keeps the flux consistent across the cold-temperate transition.
+With `advection = nothing` the surface face carries the accumulation alone, and each layer's mass imbalance `r`
+enters as `-ρ r E`, so uniform `E` stays exact.
 The basal state then gives the melt rate, temperate layers drain above `drainage_water_fraction`, and the melt and
 drainage fill the water layer.
 """
@@ -59,8 +61,8 @@ function advance_enthalpy!(model, thermodynamics, Δt)
 
     fill_halo_regions!(E)
 
-    launch!(arch, grid, :xy, _compute_layer_volume_fluxes!, W, grid, σgrid, H, Hⁿ, uσ, vσ, model.basal_melt_rate, φ,
-            coupled_grounded_melt(thermodynamics), parameters, Δt)
+    launch!(arch, grid, :xy, _compute_layer_volume_fluxes!, W, grid, σgrid, model.advection, H, Hⁿ, uσ, vσ,
+            model.surface_mass_balance, model.basal_melt_rate, φ, coupled_grounded_melt(thermodynamics), parameters, Δt)
     launch!(arch, grid, :xy, _compute_basal_state!, rᵇ, sᵇ, Dᵇ, qᵍ, σgrid, E, H, Hw, φ, geothermal_flux, βᵘ, βᵛ, uᵇ, vᵇ, parameters, constants)
 
     launch!(arch, σgrid, :xyz, _compute_column_system!, column_solver.a, column_solver.b, column_solver.c, right_hand_side,
@@ -211,11 +213,12 @@ end
         diagonal⁺ = ifelse(k == Nσ, Dˢ, -lower⁺)
         forcing = ifelse(k == 1, S, zero(S)) + ifelse(k == Nσ, Sˢ, zero(S))
         transport = ρ * Δζ * enthalpy_flux_divergence(i, j, k, grid, uσ, vσ, Hⁿ, E)
+        R = ρ * layer_mass_residual(i, j, k, grid, σgrid, H, Hⁿ, W, uσ, vσ, parameters, Δt)
 
         a[i, j, k] = ifelse(μ, lower⁺, zero(S))
         c[i, j, k] = ifelse(μ, upper⁺, zero(S))
-        b[i, j, k] = ifelse(μ, ρ * H̃⁺ * Δζ / Δt + diagonal⁻ + diagonal⁺, one(S))
-        f[i, j, k] = ifelse(μ, ρ * H̃ⁿ * Δζ * E[i, j, k] / Δt - transport + H̃⁺ * Δζ * Φ[i, j, k] + forcing, Eₛ)
+        b[i, j, k] = ifelse(μ, ρ * H̃⁺ * Δζ / Δt + diagonal⁻ + diagonal⁺ + max(-R, zero(R)), one(S))
+        f[i, j, k] = ifelse(μ, ρ * H̃ⁿ * Δζ * E[i, j, k] / Δt - transport + H̃⁺ * Δζ * Φ[i, j, k] + forcing + max(R, zero(R)) * E[i, j, k], Eₛ)
     end
 end
 

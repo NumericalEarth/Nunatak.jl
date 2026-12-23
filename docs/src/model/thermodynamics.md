@@ -30,6 +30,9 @@ column. In finite-volume form on layer ``k``,
 - ``Q`` holds vertical advection and conduction ``-K \partial E / \partial z``. The volume flux makes a uniform
   ``E`` an exact solution. Harmonic face averages of ``K`` keep the flux consistent across the cold–temperate
   transition.
+- With `advection = nothing` the thickness is fixed, but the flow may not balance the accumulation. The surface
+  face then carries the accumulation ``-a`` alone, and each layer's mass imbalance ``r_k`` enters as
+  ``-\rho r_k E``, so a uniform ``E`` stays exact. The imbalance does not push cold surface ice into the column.
 - The strain heating ``\Phi = 4 \eta \dot\varepsilon_e^2`` uses the physical strain rate, without the flow-law
   regularization. Under DIVA it includes the vertical shear, whose column integral is ``\tau_b^2 F_2``. Under the
   shallow-ice approximation it is ``2 A \tau_e^{n+1}`` with ``\tau_e = \rho_i g H (1 - \zeta) |\nabla s|``.
