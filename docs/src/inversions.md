@@ -67,14 +67,16 @@ Each evaluation sets the controls, fills their halos and calls `forward(model)`,
 [`solve_stress_balance!`](@ref). It solves the stress balance starting from rest, so the cost depends on the
 controls alone.
 
-Its gradient comes from one adjoint linear solve per Picard iteration (see [Gradients and adjoints](gradients.md)),
-so AD only differentiates the misfit and a single Picard step. This needs a velocity solver with
-`FixedIterations` Picard iterations; choose enough of them for the velocities to converge.
+How its gradient is computed depends on the Picard iteration control of the velocity solver (see
+[Gradients and adjoints](gradients.md)). With `FixedIterations`, every Picard step is reversed with one adjoint
+linear solve, so AD only differentiates the misfit and a single Picard step. With `Convergence`, the solve is
+reversed by the fixed-point adjoint of the converged solution, which does not depend on how the iteration got
+there.
 
 ## Gradients and optimizers
 
 [`cost_and_gradient!`](@ref) returns ``J`` and its gradient with respect to the control vector. The misfit part is
-differentiated with Enzyme by adjoint Picard steps, which is implemented for `forward = solve_stress_balance!`.
+differentiated with Enzyme, which is implemented for `forward = solve_stress_balance!`.
 The regularization's gradient is computed directly. Enzyme must be loaded. Gradients are computed on the CPU; the
 GPU path through Reactant is not wired into the toolkit yet.
 
