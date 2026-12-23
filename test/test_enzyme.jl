@@ -1,5 +1,5 @@
 using Enzyme
-using Nunatak: ice_sheet_velocities, ice_sheet_auxiliary_fields, update_diva_coefficients!, compute_velocity_profile!
+using Nunatak: ice_sheet_velocities, ice_sheet_auxiliary_fields, update_diva_coefficients!, compute_velocity_profile!, ssa_operator!
 using Oceananigans.Advection: cell_advection_timescale
 using Oceananigans.Diagnostics: cell_diffusion_timescale
 using Oceananigans.TimeSteppers: update_state!
