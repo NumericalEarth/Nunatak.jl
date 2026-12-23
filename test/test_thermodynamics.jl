@@ -51,14 +51,15 @@ function divide_model(; H₀, a₀, Nσ, geothermal_flux, surface_temperature)
 end
 
 # Periodic or walled patch with variable thickness, flow that shears with depth, accumulation and melt.
-function patch_model(topology; T = 250, surface_temperature = 250, geothermal_flux = 0)
+function patch_model(topology; T = 250, surface_temperature = 250, geothermal_flux = 0, kwargs...)
     grid = RectilinearGrid(arch; size = (8, 8), halo = (4, 4), x = (0, 8e4), y = (0, 8e4), topology)
     L = 8e4
     ū(x, y) = 1e-6 * (1 + sin(2π * y / L) / 2)
     v̄(x, y) = 5e-7 * cos(2π * x / L)
     thermodynamics = EnthalpyThermodynamics(grid; geothermal_flux, surface_temperature)
     model = IceSheetModel(grid; bed_refinement = 2, thermodynamics, constants = IceSheetConstants(grid; ice_density = 910),
-                          velocity_solver = nothing, surface_mass_balance = (x, y) -> 1e-8 * (1 + cos(2π * x / L)), basal_melt_rate = 2e-9)
+                          velocity_solver = nothing, surface_mass_balance = (x, y) -> 1e-8 * (1 + cos(2π * x / L)), basal_melt_rate = 2e-9,
+                          kwargs...)
     set!(model.velocities.uσ, (x, y, ζ) -> ū(x, y) * (0.5 + ζ))
     set!(model.velocities.vσ, (x, y, ζ) -> v̄(x, y) * (0.5 + ζ))
     set!(model; H = (x, y) -> 1000 + 200 * sin(2π * x / L) * cos(2π * y / L), u = ū, v = v̄, T)
@@ -338,6 +339,20 @@ simpson(f, a, b; N = 4000) = (b - a) / 3N * (f(a) + f(b) + sum((isodd(n) ? 4 : 2
             time_step!(model, 1e9)
         end
         @test maximum(abs, Array(interior(model.geometry.H)) .- H⁻) > 10
+        @test maximum(abs, Array(interior(model.thermodynamics.state.E)) .- E₀) < 1e-9 * E₀
+    end
+
+    @testset "Frozen geometry passes the accumulation through the surface and keeps uniform enthalpy uniform" begin
+        model = patch_model((Periodic, Periodic, Flat); advection = nothing)
+        E₀ = Array(interior(model.thermodynamics.state.E))[1, 1, 1]
+        H₀ = Array(interior(model.geometry.H))
+        a = Array(interior(model.surface_mass_balance))[:, :, 1]
+        for _ in 1:20
+            time_step!(model, 1e9)
+        end
+        Wˢ = Array(interior(model.thermodynamics.state.W))[:, :, end]
+        @test Array(interior(model.geometry.H)) == H₀
+        @test maximum(abs, Wˢ .+ a) < 1e-12 * maximum(a)
         @test maximum(abs, Array(interior(model.thermodynamics.state.E)) .- E₀) < 1e-9 * E₀
     end
 
