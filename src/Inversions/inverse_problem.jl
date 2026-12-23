@@ -19,8 +19,8 @@ $(TYPEDSIGNATURES)
 
 Build an [`InverseProblem`](@ref) on `model`. `controls` is a [`Control`](@ref) or a tuple of them, `misfits` a
 [`FieldMisfit`](@ref) or a tuple of them. `forward` defaults to [`solve_stress_balance!`](@ref), the forward
-function with a gradient. The controls start from the model's current parameters. With Enzyme loaded and
-`FixedIterations` Picard iterations, [`cost_and_gradient!`](@ref) evaluates the cost and its gradient; with
+function with a gradient. The controls start from the model's current parameters. With Enzyme loaded,
+[`cost_and_gradient!`](@ref) evaluates the cost and its gradient; with
 Optim loaded, `Optim.optimize(problem, LBFGS())` minimizes it and leaves the model at the minimizer.
 
 ```jldoctest

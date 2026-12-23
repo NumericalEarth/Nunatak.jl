@@ -1,7 +1,7 @@
 module NunatakEnzymeExt
 
 using Nunatak
-using Nunatak: VelocityVector, VelocityConjugateGradientSolver, PicardIteration, Convergence
+using Nunatak: VelocityVector, VelocityConjugateGradientSolver, PicardIteration, Convergence, FixedIterations
 using Nunatak: axpy!, subtract!, vector_dot!, time_steps!, zero_open_boundary_faces!, zero_identity_rows!
 using Nunatak: overwritten_coefficients
 using Nunatak: ssa_problem!, update_stress_balance_coefficients!, update_geometry_state!, extend_depth_average!,
@@ -637,7 +637,56 @@ function stress_balance_gradient!(dmodel, cost, model, workspace = stress_balanc
 end
 
 
-# The velocity solve is reversed by adjoint Picard steps, so AD only sees the misfit and one Picard residual.
+# A fixed number of Picard steps is reversed step by step; a converged solve uses the fixed-point adjoint rule.
+velocity_solve_gradient!(::PicardIteration{<:FixedIterations}, dmodel, cost, model) = stress_balance_gradient!(dmodel, cost, model)
+
+# At the fixed point x every Picard step is the same, so the reversed steps form the Neumann series of the
+# fixed-point adjoint; they are summed until the adjoint increment λ is small next to the accumulated adjoint Λ.
+function velocity_solve_gradient!(picard::PicardIteration{<:Convergence}, dmodel, cost, model)
+    solver = model.velocity_solver.linear_solver
+    arch = architecture(model)
+    control = picard.adjoint_iteration_control
+    x = VelocityVector(model.velocities.u, model.velocities.v)
+    x̄ᵐ = VelocityVector(dmodel.velocities.u, dmodel.velocities.v)
+
+    solve_stress_balance!(model)
+    xₖ = copy_vector(x)
+    xₖ₊₁ = copy_vector(x)
+    x̄, x̄ₖ, λ, Λ = (VelocityVector(model.grid) for _ in 1:4)
+    foreach(zero_shadow!, (x̄, x̄ₖ, λ, Λ))
+
+    _, J = autodiff(differentiation_mode(arch, ReverseWithPrimal), cost, Active, Duplicated(model, dmodel))
+    mode = differentiation_mode(arch, Reverse)
+    autodiff(mode, complete_velocities!, Const, Duplicated(model, dmodel))
+    copy_parent!(x̄, x̄ᵐ)
+    zero_shadow!(x̄ᵐ)
+
+    w = solver.dot_workspace
+    iteration = 0
+    Δ = typemax(control.reltol)
+    M = zero(control.reltol)
+
+    while Δ > max(control.reltol * M, control.abstol) && iteration < control.maxiter
+        _, coefficients = linearized_stress_balance!(model, xₖ)
+        zero_shadow!(λ)
+        adjoint_solve!(λ, solver, x̄, coefficients...)
+        axpy!(1, λ, Λ)
+        zero_shadow!(x̄ₖ)
+        autodiff(mode, picard_residual, Active, Duplicated(model, dmodel), Duplicated(xₖ, x̄ₖ), Const(xₖ₊₁), Const(λ))
+        copy_parent!(x̄, x̄ₖ)
+        Δ = sqrt(vector_dot!(w, λ, λ))
+        M = sqrt(vector_dot!(w, Λ, Λ))
+        iteration += 1
+    end
+
+    Δ > max(control.reltol * M, control.abstol) && @warn "Picard adjoint did not converge in $(control.maxiter) iterations: ‖λ‖ = $Δ, ‖Λ‖ = $M"
+
+    # A converged fixed point does not depend on the initial guess.
+    zero_shadow!(x̄ᵐ)
+    linearized_stress_balance!(model, xₖ)
+    return J
+end
+
 function misfit_and_parameter_gradients!(problem::InverseProblem{<:IceSheetModel, <:Any, <:Any, typeof(solve_stress_balance!)})
     model = problem.model
     misfits = problem.misfits
@@ -648,7 +697,8 @@ function misfit_and_parameter_gradients!(problem::InverseProblem{<:IceSheetModel
     fill!(model.velocities.u, 0)
     fill!(model.velocities.v, 0)
     update_geometry_state!(model)
-    J = stress_balance_gradient!(dmodel, Const(m -> sum(f -> misfit(f, m), misfits)), model)
+    cost = Const(m -> sum(f -> misfit(f, m), misfits))
+    J = velocity_solve_gradient!(model.velocity_solver.picard, dmodel, cost, model)
     mode = differentiation_mode(architecture(model), Reverse)
     for c in problem.controls
         autodiff(mode, fill_halo_regions!, Const, Duplicated(c.parameter(model), c.parameter(dmodel)))
