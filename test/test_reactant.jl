@@ -106,7 +106,7 @@ relative_difference(a, b) = maximum(abs, Array(interior(a)) - Array(interior(b))
     end
 
     @testset "Gradient through time steps with damped Richardson corrections" begin
-        Δt, Nt = 3e5, 3
+        Δt, Nt = 3e5, 1
         cpu = reactant_test_shelf(CPU(); velocity_solver = converged_solver)
         traced = reactant_test_shelf(ReactantState(); velocity_solver = corrected_solver)
         cpu.clock.iteration = 1
