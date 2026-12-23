@@ -23,18 +23,18 @@ shared equally, to its neighbors with ice, and what they cannot take passes on i
 retreat left after the last pass is lost.
 The removed thickness accumulates in `calved_thickness`.
 
-$(TYPEDFIELDS)
+- `overflow`: volume `O` an overfilled front cell passes to each empty neighbor (m³), and scratch for the retreat
+  fraction
+- `residual`: retreat area (m²) that cells emptied by the retreat passed to them could not take
+- `calved_thickness`: thickness removed by calving, accumulated over the run (m)
+- `passes`: maximum number of overflow and retreat passes per time step
+- `calving`: calving law, or `nothing` for no calving
 """
 struct PartialCellFront{F, C}
-    "volume `O` an overfilled front cell passes to each empty neighbor (m³), and scratch for the retreat fraction"
     overflow :: F
-    "retreat area (m²) that cells emptied by the retreat passed to them could not take"
     residual :: F
-    "thickness removed by calving, accumulated over the run (m)"
     calved_thickness :: F
-    "maximum number of overflow and retreat passes per time step"
     passes :: Int
-    "calving law, or `nothing` for no calving"
     calving :: C
 end
 

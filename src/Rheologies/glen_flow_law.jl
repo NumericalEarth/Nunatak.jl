@@ -4,14 +4,14 @@ $(TYPEDEF)
 Glen's flow law `η = ½ A^(-1/n) ε̇ₑ^((1-n)/n)` with the regularized effective strain rate
 `ε̇ₑ² = ... + ε̇₀²`. The rate factor `A` is a `Field` so that gradients with respect to it exist.
 
-$(TYPEDFIELDS)
+- `rate_factor`: rate factor `A` (Pa⁻ⁿ s⁻¹): a `Field` at `(Center, Center, Nothing)`, a `Field` on the σ grid, or an
+  `ArrheniusRateFactor`
+- `exponent`: flow-law exponent `n`
+- `strain_rate_regularization`: strain-rate regularization `ε̇₀` (s⁻¹)
 """
 struct GlenFlowLaw{A, FT}
-    "rate factor `A` (Pa⁻ⁿ s⁻¹): a `Field` at `(Center, Center, Nothing)`, a `Field` on the σ grid, or an `ArrheniusRateFactor`"
     rate_factor :: A
-    "flow-law exponent `n`"
     exponent :: FT
-    "strain-rate regularization `ε̇₀` (s⁻¹)"
     strain_rate_regularization :: FT
 end
 

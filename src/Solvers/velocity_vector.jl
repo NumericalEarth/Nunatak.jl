@@ -5,12 +5,11 @@ The pair of depth-averaged velocity components `(u, v)` at `(Face, Center)` and
 `(Center, Face)`, treated as one vector by the velocity solvers so that the C-grid
 locations are kept.
 
-$(TYPEDFIELDS)
+- `u`: x-component at `(Face, Center, Nothing)`
+- `v`: y-component at `(Center, Face, Nothing)`
 """
 struct VelocityVector{U, V}
-    "x-component at `(Face, Center, Nothing)`"
     u :: U
-    "y-component at `(Center, Face, Nothing)`"
     v :: V
 end
 

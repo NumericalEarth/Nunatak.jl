@@ -4,48 +4,47 @@ $(TYPEDEF)
 Depth-integrated (SSA/DIVA) ice-sheet model on a horizontal Oceananigans grid with a
 fixed σ column for the vertical velocity structure.
 
-$(TYPEDFIELDS)
+- `architecture`: architecture
+- `grid`: horizontal grid (Flat in z)
+- `σgrid`: σ column grid
+- `clock`: clock
+- `constants`: `IceSheetConstants`
+- `stress_balance`: `DepthIntegrated` stress balance
+- `rheology`: rheology, e.g. `GlenFlowLaw`
+- `friction`: basal friction law
+- `grounding`: grounding-line treatment
+- `masking`: ice mask, e.g. `SmoothIceMask`
+- `thermodynamics`: `EnthalpyThermodynamics`, or `nothing`
+- `velocities`: velocities `(u, v, uᵇ, vᵇ, uσ, vσ)`
+- `geometry`: geometry `(H, s, φ, φᵘ, φᵛ, N, ice_mask, clipped_thickness)`
+- `bed`: bed elevation
+- `surface_mass_balance`: surface mass balance (m s⁻¹ ice equivalent)
+- `basal_melt_rate`: basal melt rate (m s⁻¹ ice equivalent, positive melts)
+- `auxiliary`: stress-balance diagnostics
+- `velocity_solver`: `StressBalanceSolver`, or `nothing` to keep the velocities fixed
+- `timestepper`: time stepper
+- `advection`: advection scheme for the ice thickness
 """
 struct IceSheetModel{TS, Arch, G, SG, C, PC, SB, R, F, GR, MK, TH, U, GE, B, A, M, AU, VS, AD} <: AbstractModel{TS, Arch}
-    "architecture"
     architecture :: Arch
-    "horizontal grid (Flat in z)"
     grid :: G
-    "σ column grid"
     σgrid :: SG
-    "clock"
     clock :: C
-    "`IceSheetConstants`"
     constants :: PC
-    "`DepthIntegrated` stress balance"
     stress_balance :: SB
-    "rheology, e.g. `GlenFlowLaw`"
     rheology :: R
-    "basal friction law"
     friction :: F
-    "grounding-line treatment"
     grounding :: GR
-    "ice mask, e.g. `SmoothIceMask`"
     masking :: MK
-    "`EnthalpyThermodynamics`, or `nothing`"
     thermodynamics :: TH
-    "velocities `(u, v, uᵇ, vᵇ, uσ, vσ)`"
     velocities :: U
-    "geometry `(H, s, φ, φᵘ, φᵛ, N, ice_mask, clipped_thickness)`"
     geometry :: GE
-    "bed elevation"
     bed :: B
-    "surface mass balance (m s⁻¹ ice equivalent)"
     surface_mass_balance :: A
-    "basal melt rate (m s⁻¹ ice equivalent, positive melts)"
     basal_melt_rate :: M
-    "stress-balance diagnostics"
     auxiliary :: AU
-    "`StressBalanceSolver`, or `nothing` to keep the velocities fixed"
     velocity_solver :: VS
-    "time stepper"
     timestepper :: TS
-    "advection scheme for the ice thickness"
     advection :: AD
 end
 

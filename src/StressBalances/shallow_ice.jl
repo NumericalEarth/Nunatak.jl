@@ -31,10 +31,9 @@ $(TYPEDEF)
 
 Velocity update of the `ShallowIce` stress balance: one explicit evaluation, no iteration.
 
-$(TYPEDFIELDS)
+- `schedule`: schedule of the velocity updates in `update_state!`; the velocities stay fixed in between
 """
 struct ShallowIceSolver{S}
-    "schedule of the velocity updates in `update_state!`; the velocities stay fixed in between"
     schedule :: S
 end
 

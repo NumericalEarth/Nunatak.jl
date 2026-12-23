@@ -11,20 +11,19 @@ with the overburden `P₀ = ρᵢ g H`. A dry till carries `N₀ 10^(e₀ / Cc)`
 vanishes at flotation. The till drains at `drainage_rate` and holds at most `maximum_water_thickness`;
 water beyond it leaves the column.
 
-$(TYPEDFIELDS)
+- `reference_effective_pressure`: effective pressure `N₀` at the reference void ratio (Pa)
+- `overburden_fraction`: effective pressure of a saturated till as a fraction `δ` of the overburden
+- `reference_void_ratio`: void ratio `e₀` at `N₀`
+- `compressibility`: compressibility `Cc` of the till
+- `maximum_water_thickness`: water thickness `Wᵐᵃˣ` that saturates the till (m)
+- `drainage_rate`: rate at which the till water drains (m s⁻¹)
 """
 struct TillEffectivePressure{FT}
-    "effective pressure `N₀` at the reference void ratio (Pa)"
     reference_effective_pressure :: FT
-    "effective pressure of a saturated till as a fraction `δ` of the overburden"
     overburden_fraction :: FT
-    "void ratio `e₀` at `N₀`"
     reference_void_ratio :: FT
-    "compressibility `Cc` of the till"
     compressibility :: FT
-    "water thickness `Wᵐᵃˣ` that saturates the till (m)"
     maximum_water_thickness :: FT
-    "rate at which the till water drains (m s⁻¹)"
     drainage_rate :: FT
 end
 

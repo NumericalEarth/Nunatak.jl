@@ -14,22 +14,21 @@ velocity points are excluded from the transfers. The coarse coefficients are reb
 conjugate-gradient solve, so the preconditioner follows the coefficients through Picard iterations. On CUDA GPUs
 the V-cycle can be recorded once as a CUDA graph and replayed, which launches its hundreds of small kernels at once.
 
-$(TYPEDFIELDS)
+- `levels`: coarse levels, finest first, each a `NamedTuple` of grid, coefficients and work vectors
+- `residual`: residual workspace on the finest grid
+- `scratch`: line-solve workspace on the finest grid
+- `smoother`: smoother, `PointJacobi()` or `LineJacobi()`
+- `smoothing_sweeps`: smoothing sweeps before and after each coarse-grid correction
+- `coarsest_sweeps`: smoothing sweeps on the coarsest grid
+- `recording`: recorded V-cycles, or `nothing` to launch every kernel of every V-cycle
 """
 struct StressBalanceMultigridPreconditioner{L, W, T, S, R}
-    "coarse levels, finest first, each a `NamedTuple` of grid, coefficients and work vectors"
     levels :: L
-    "residual workspace on the finest grid"
     residual :: W
-    "line-solve workspace on the finest grid"
     scratch :: T
-    "smoother, `PointJacobi()` or `LineJacobi()`"
     smoother :: S
-    "smoothing sweeps before and after each coarse-grid correction"
     smoothing_sweeps :: Int
-    "smoothing sweeps on the coarsest grid"
     coarsest_sweeps :: Int
-    "recorded V-cycles, or `nothing` to launch every kernel of every V-cycle"
     recording :: R
 end
 
@@ -131,22 +130,21 @@ Last level of a distributed `StressBalanceMultigridPreconditioner`: every rank g
 the global grid and continues the V-cycle there with serial `levels`, then takes back its own part. The coarse
 problem is solved redundantly on every rank, so only the gathers communicate.
 
-$(TYPEDFIELDS)
+- `grid`: serial copy of the global grid of the level
+- `coefficients`: `η̄H`, `η̄Hᶠᶠ`, `βᵘ` and `βᵛ` on `grid`
+- `x`: correction on `grid`
+- `b`: right-hand side on `grid`
+- `q`: residual workspace on `grid`
+- `scratch`: line-solve workspace on `grid`
+- `levels`: serial coarse levels below `grid`
 """
 struct Agglomeration{G, C, V, S, L}
-    "serial copy of the global grid of the level"
     grid :: G
-    "`η̄H`, `η̄Hᶠᶠ`, `βᵘ` and `βᵛ` on `grid`"
     coefficients :: C
-    "correction on `grid`"
     x :: V
-    "right-hand side on `grid`"
     b :: V
-    "residual workspace on `grid`"
     q :: V
-    "line-solve workspace on `grid`"
     scratch :: S
-    "serial coarse levels below `grid`"
     levels :: L
 end
 

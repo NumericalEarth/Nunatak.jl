@@ -17,12 +17,11 @@ $(TYPEDEF)
 
 A scalar field on a `TriangleMesh`, one value per node or per element.
 
-$(TYPEDFIELDS)
+- `data`: device vector of values
+- `mesh`: the mesh
 """
 struct MeshField{L, D, M}
-    "device vector of values"
     data :: D
-    "the mesh"
     mesh :: M
     MeshField{L}(data::D, mesh::M) where {L, D, M} = new{L, D, M}(data, mesh)
 end

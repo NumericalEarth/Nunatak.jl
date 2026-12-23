@@ -4,14 +4,13 @@ $(TYPEDEF)
 Weertman sliding law `τ_b = C |u_b|^(m-1) u_b`, evaluated with the basal velocity `u_b`.
 The speed is regularized, `|u_b|² + u₀²`, so the drag coefficient stays finite at rest.
 
-$(TYPEDFIELDS)
+- `coefficient`: friction coefficient `C`, a `Field` at `(Center, Center, Nothing)`
+- `exponent`: sliding exponent `m`
+- `velocity_regularization`: speed regularization `u₀` (m s⁻¹)
 """
 struct WeertmanFriction{C, FT}
-    "friction coefficient `C`, a `Field` at `(Center, Center, Nothing)`"
     coefficient :: C
-    "sliding exponent `m`"
     exponent :: FT
-    "speed regularization `u₀` (m s⁻¹)"
     velocity_regularization :: FT
 end
 
@@ -44,16 +43,15 @@ Regularized Coulomb sliding law (Schoof 2005, MISMIP+),
 Weertman `C |u_b|^m` for slow sliding and to Coulomb `α² N` for fast sliding. `N` is the
 effective pressure.
 
-$(TYPEDFIELDS)
+- `coefficient`: friction coefficient `C`, a `Field` at `(Center, Center, Nothing)`
+- `exponent`: sliding exponent `m`
+- `coulomb_coefficient`: Coulomb coefficient `α²`
+- `velocity_regularization`: speed regularization `u₀` (m s⁻¹)
 """
 struct RegularizedCoulombFriction{C, FT}
-    "friction coefficient `C`, a `Field` at `(Center, Center, Nothing)`"
     coefficient :: C
-    "sliding exponent `m`"
     exponent :: FT
-    "Coulomb coefficient `α²`"
     coulomb_coefficient :: FT
-    "speed regularization `u₀` (m s⁻¹)"
     velocity_regularization :: FT
 end
 
