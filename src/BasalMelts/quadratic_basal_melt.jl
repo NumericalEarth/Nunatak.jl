@@ -15,24 +15,23 @@ weighted by cell area and floating fraction, and `δT` the temperature correctio
 
 Reference: Jourdain et al. (2020), https://doi.org/10.5194/tc-14-3111-2020
 
-$(TYPEDFIELDS)
+- `exchange_velocity`: exchange velocity `γ₀` (m s⁻¹)
+- `temperature_correction`: temperature correction `δT` (K), a two-dimensional `Field`
+- `sectors`: sector number of each cell, a two-dimensional `Field`, or `nothing` for the local parameterisation
+- `Nsectors`: number of sectors
+- `ocean_heat_capacity`: specific heat of sea water `cₚ` (J kg⁻¹ K⁻¹)
+- `latent_heat_of_fusion`: latent heat of fusion of ice `L` (J kg⁻¹)
+- `basal_thermal_forcing`: thermal forcing at the ice base (K)
+- `sector_thermal_forcing`: sector mean of the thermal forcing at the ice base (K), or `nothing`
 """
 struct QuadraticBasalMelt{FT, D, S, F, M}
-    "exchange velocity `γ₀` (m s⁻¹)"
     exchange_velocity :: FT
-    "temperature correction `δT` (K), a two-dimensional `Field`"
     temperature_correction :: D
-    "sector number of each cell, a two-dimensional `Field`, or `nothing` for the local parameterisation"
     sectors :: S
-    "number of sectors"
     Nsectors :: Int
-    "specific heat of sea water `cₚ` (J kg⁻¹ K⁻¹)"
     ocean_heat_capacity :: FT
-    "latent heat of fusion of ice `L` (J kg⁻¹)"
     latent_heat_of_fusion :: FT
-    "thermal forcing at the ice base (K)"
     basal_thermal_forcing :: F
-    "sector mean of the thermal forcing at the ice base (K), or `nothing`"
     sector_thermal_forcing :: M
 end
 
