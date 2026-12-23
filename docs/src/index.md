@@ -13,7 +13,7 @@ hero:
       text: Get Started
       link: /model/overview
     - theme: alt
-      text: View on Github
+      text: View on GitHub
       link: https://github.com/NumericalEarth/Nunatak.jl
     - theme: brand
       text: Validation
@@ -32,6 +32,12 @@ features:
   - title: Gradients
     details: Enzyme reverse mode through whole simulations, with a fixed-point adjoint of the velocity solve.
     link: /gradients
+  - title: Inversions
+    details: Fit the basal friction coefficient or rate factor to observed velocities with gradient-based optimizers.
+    link: /inversions
+  - title: Triangle meshes
+    details: The shallow-shelf stress balance and thickness transport on unstructured triangle meshes.
+    link: /model/triangle_mesh
 ---
 ```
 
@@ -54,10 +60,15 @@ gradients through whole simulations for inversions and sensitivity studies.
   σ-grid.
 - **Adjoints**: Enzyme reverse-mode rules for the velocity solve, including a fixed-point adjoint of the Picard
   iteration, plus checkpointed gradients through time stepping.
+- **Inversions**: controls, misfits and regularization for fitting the basal friction coefficient or the rate factor
+  to observations, with Optim.jl optimizers.
+- **Triangle meshes**: the shallow-shelf stress balance and thickness transport on unstructured triangle meshes.
+- **Open boundaries**: regional models with prescribed inflow and outflow through open sides, for nesting in a
+  larger model.
 
 ## Installation
 
-Nunatak is not registered yet. Add it from its repository:
+Nunatak is registered in the Julia General registry:
 
 ```julia
 using Pkg
@@ -86,8 +97,9 @@ simulation = Simulation(model; Δt = 1year, stop_time = 100years)
 run!(simulation)
 ```
 
-`examples/` has tutorials: an ice cap grown with shallow ice, a marine ice sheet advancing into the ocean, and a
-basal friction inversion with Enzyme gradients.
+`examples/` has tutorials: an ice cap grown with shallow ice, a marine ice sheet advancing into the ocean, a
+basal friction inversion with Enzyme gradients, an ice shelf in a bay on a triangle mesh, and a regional model
+nested in a larger one.
 
 See [Validation](validation.md) for benchmarks against analytic solutions and other models.
 
