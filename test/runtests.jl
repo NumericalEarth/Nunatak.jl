@@ -42,6 +42,7 @@ include("toy_problems.jl")
         include("test_rate_factor.jl")
         include("test_model.jl")
         include("test_halo_adjoint.jl")
+        include("test_inversion.jl")
 
         if arch isa CPU
             @testset "Distributed" begin
@@ -62,6 +63,7 @@ include("toy_problems.jl")
 
         include("test_enzyme.jl")
         include("test_triangle_enzyme.jl")
+        include("test_inversion_enzyme.jl")
         include("test_reactant.jl")
 
         @testset "Doctests" begin

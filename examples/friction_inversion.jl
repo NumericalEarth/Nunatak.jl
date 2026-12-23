@@ -1,14 +1,15 @@
-# # Inverting for basal friction with Enzyme
+# # Inverting for basal friction
 #
 # Ice-sheet models need the friction between the ice and its bed, which cannot be observed directly. It is
 # usually inferred from surface velocities, which satellites measure, by an inversion: find the friction for which
 # the modelled velocities match the observed ones. This example runs a twin experiment. We make synthetic
-# observations from a known friction field, add noise, and recover the friction with gradients that Enzyme computes
-# through the velocity solve. The example shows how to
+# observations from a known friction field, add noise, and recover the friction with Nunatak's inversion toolkit.
+# The example shows how to
 #
-#   * write a cost function that solves the stress balance,
-#   * differentiate it with Enzyme's reverse mode,
-#   * minimise it with L-BFGS from Optim.jl.
+#   * declare the friction coefficient as a [`Control`](@ref) with a positivity-preserving transform,
+#   * compare the velocities to observations with a [`VelocityMisfit`](@ref),
+#   * regularize with a [`GradientPenalty`](@ref),
+#   * minimise with L-BFGS from Optim.jl, using gradients that Enzyme computes through the velocity solve.
 #
 # ## Install dependencies
 #
@@ -20,11 +21,9 @@
 
 using Oceananigans
 using Oceananigans.Units
-using Oceananigans.BoundaryConditions: fill_halo_regions!
-using Oceananigans.TimeSteppers: update_state!
 using Nunatak
 using Enzyme
-using Optim: Optim, optimize, LBFGS
+using Optim: Optim, LBFGS
 using CairoMakie
 using Printf
 using Random
@@ -42,8 +41,7 @@ grid = RectilinearGrid(CPU(); size = (Nx, Ny), halo = (4, 4), x = (0, Lx), y = (
 
 thickness(x, y) = ifelse(x < 140kilometers, 1500 - 7e-3 * x - 200 * ((y - Ly / 2) / (Ly / 2))^2, 0.0)
 
-# The friction coefficient is written as ``C = C_0 \exp(γ)``, so that ``C`` stays positive whatever ``γ`` the
-# optimiser tries. We invert for ``γ``.
+# The friction coefficient starts from a uniform ``C_0``.
 
 C₀ = 3e6
 
@@ -75,22 +73,8 @@ true_friction(x, y) = 0.8 * bump(x, y, 30kilometers, 25kilometers, 8kilometers) 
 xᶜ, yᶜ = xnodes(grid, Center()), ynodes(grid, Center())
 γ_true = [true_friction(x, y) for x in xᶜ, y in yᶜ]
 
-function set_friction!(model, γ)
-    C = model.friction.coefficient
-    interior(C)[:, :, 1] .= C₀ .* exp.(γ)
-    fill_halo_regions!(C)
-    return nothing
-end
-
-function solve_velocities!(model)
-    fill!(model.velocities.u, 0)
-    fill!(model.velocities.v, 0)
-    update_state!(model)
-    return nothing
-end
-
-set_friction!(model, γ_true)
-solve_velocities!(model)
+set!(model.friction.coefficient, C₀ .* exp.(γ_true))
+solve_stress_balance!(model)
 
 u_true = Array(interior(model.velocities.u, :, :, 1))
 v_true = Array(interior(model.velocities.v, :, :, 1))
@@ -100,102 +84,57 @@ rng = Xoshiro(1)
 noise = 0.01 * sqrt(sum(abs2, u_true) / length(u_true))
 uᵒ = u_true .+ noise .* randn(rng, size(u_true))
 vᵒ = v_true .+ noise .* randn(rng, size(v_true))
-norm = sum(abs2, uᵒ) + sum(abs2, vᵒ)
 
 @info @sprintf("%d of %d cells grounded, max |u| = %.1f m/a, noise σ = %.2f m/a",
                count(grounded), length(grounded), maximum(abs, u_true) * year, noise * year)
 
-# ## The cost function
+# ## The inverse problem
 #
-# The cost is the velocity misfit, which Enzyme differentiates with respect to the friction coefficient. Nunatak
-# provides adjoint rules for the velocity solve, so the gradient costs about as much as a forward solve.
+# The control is the friction coefficient, written as ``C = C_0 \exp(γ)`` by an [`ExponentialTransform`](@ref) so
+# that ``C`` stays positive whatever ``γ`` the optimiser tries. Only grounded cells feel friction, so the mask
+# leaves the floating cells out of the control.
+#
+# The misfit is ``\frac{1}{2} \sum (u - u^o)^2 / σ^2`` over both velocity components, with the noise level as the
+# uncertainty ``σ``. A fit down to the noise then has a misfit of about half the number of observations.
+# Noise makes the inversion ill posed, so we add the penalty ``\frac{λ}{2} \int |∇γ|^2 \, dA`` on faces between
+# grounded cells.
+#
+# Each evaluation sets the friction, then calls the default forward function, `solve_stress_balance!`, which starts
+# the velocities from rest every time, so the cost depends on the friction alone. Its gradient comes from one adjoint linear solve per Picard
+# iteration, so it costs about as much as a forward solve.
 
-function misfit(model, uᵒ, vᵒ, norm)
-    fill_halo_regions!(model.friction.coefficient)
-    fill!(model.velocities.u, 0)
-    fill!(model.velocities.v, 0)
-    update_state!(model)
-    u, v = model.velocities.u, model.velocities.v
-    J = zero(eltype(u))
-    for j in 1:size(uᵒ, 2), i in 1:size(uᵒ, 1)
-        @inbounds J += (u[i, j, 1] - uᵒ[i, j])^2
-    end
-    for j in 1:size(vᵒ, 2), i in 1:size(vᵒ, 1)
-        @inbounds J += (v[i, j, 1] - vᵒ[i, j])^2
-    end
-    return J / 2norm
-end
+function invert_friction(λ)
+    set!(model.friction.coefficient, C₀)
+    controls = Control(model -> model.friction.coefficient; transform = ExponentialTransform(C₀),
+                       mask = grounded, regularization = GradientPenalty(λ))
+    problem = InverseProblem(model; controls, misfits = VelocityMisfit(uᵒ, vᵒ; uncertainty = noise))
 
-# Noise makes the inversion ill posed, so we add a penalty ``\frac{λ}{2} \sum |Δγ|^2`` on differences of ``γ``
-# between neighbouring grounded cells, whose gradient we write by hand.
+    Optim.optimize(problem, LBFGS(), Optim.Options(iterations = 100, g_tol = 1e-6, show_trace = true, show_every = 5))
 
-function regularization!(g, γ, grounded, λ)
-    Nx, Ny = size(γ)
-    R = zero(eltype(γ))
-    for j in 1:Ny, i in 1:Nx-1
-        grounded[i, j] & grounded[i+1, j] || continue
-        δ = γ[i+1, j] - γ[i, j]
-        R += λ * δ^2 / 2
-        g[i+1, j] += λ * δ
-        g[i, j] -= λ * δ
-    end
-    for j in 1:Ny-1, i in 1:Nx
-        grounded[i, j] & grounded[i, j+1] || continue
-        δ = γ[i, j+1] - γ[i, j]
-        R += λ * δ^2 / 2
-        g[i, j+1] += λ * δ
-        g[i, j] -= λ * δ
-    end
-    return R
-end
+    γ = log.(Array(interior(model.friction.coefficient, :, :, 1)) ./ C₀)
+    u = Array(interior(model.velocities.u, :, :, 1))
+    v = Array(interior(model.velocities.v, :, :, 1))
+    history = [h.misfit + h.regularization for h in problem.history]
+    χ² = 2 * last(problem.history).misfit / (length(uᵒ) + length(vᵒ))
 
-# The chain rule through ``C = C_0 \exp(γ)`` turns ``∂J/∂C`` into ``∂J/∂γ``.
-
-function cost_and_gradient!(g, γ, λ)
-    set_friction!(model, γ)
-    dmodel = Enzyme.make_zero(model)
-    _, J = autodiff(set_runtime_activity(ReverseWithPrimal), misfit, Active,
-                    Duplicated(model, dmodel), Const(uᵒ), Const(vᵒ), Const(norm))
-    ∂J_∂C = Array(interior(dmodel.friction.coefficient, :, :, 1))
-    g .= ∂J_∂C .* C₀ .* exp.(γ)
-    return J + regularization!(g, γ, grounded, λ)
+    return (; λ, γ, u, v, history, χ²)
 end
 
 # ## Running the inversion
 #
-# We start from ``γ = 0`` and run L-BFGS for two regularization strengths.
+# We run L-BFGS from ``γ = 0`` for two regularization strengths.
 
-function invert_friction(λ)
-    history = Float64[]
-
-    function objective(F, G, γ)
-        J = cost_and_gradient!(G === nothing ? similar(γ) : G, γ, λ)
-        push!(history, J)
-        return J
-    end
-
-    result = optimize(Optim.NLSolversBase.only_fg!(objective), zeros(Nx, Ny), LBFGS(),
-                      Optim.Options(iterations = 100, g_tol = 1e-10, show_trace = true, show_every = 5))
-
-    γ = Optim.minimizer(result)
-    set_friction!(model, γ)
-    solve_velocities!(model)
-    u = Array(interior(model.velocities.u, :, :, 1))
-    v = Array(interior(model.velocities.v, :, :, 1))
-
-    return (; λ, γ, u, v, history)
-end
-
-inversions = [invert_friction(λ) for λ in (1e-3, 1e-5)]
+inversions = [invert_friction(λ) for λ in (1e4, 1e2)]
 
 for r in inversions
     γ_error = sqrt(sum(abs2, (r.γ .- γ_true)[grounded]) / count(grounded))
-    @info @sprintf("λ = %.0e: %d cost evaluations, rms γ error on grounded ice %.3f", r.λ, length(r.history), γ_error)
+    @info @sprintf("λ = %.0e: %d cost evaluations, χ²/N = %.2f, rms γ error on grounded ice %.3f",
+                   r.λ, length(r.history), r.χ², γ_error)
 end
 
 # ## Plotting
 #
-# The stronger regularization, ``λ = 10^{-3}``, smooths the patches away; ``λ = 10^{-5}`` recovers them and fits
+# The stronger regularization, ``λ = 10^4``, smooths the patches away; ``λ = 10^2`` recovers them and fits
 # the velocities down to the noise. Only grounded ice, inside the black contour, constrains the friction.
 
 masked(a) = ifelse.(grounded, a, NaN)
@@ -205,7 +144,7 @@ x, y = xᶜ ./ kilometer, yᶜ ./ kilometer
 
 fig = Figure(size = (1400, 800))
 
-panels = [(γ_true, "true γ"), (inversions[1].γ, "inverted γ, λ = 1e-3"), (inversions[2].γ, "inverted γ, λ = 1e-5")]
+panels = [(γ_true, "true γ"), (inversions[1].γ, "inverted γ, λ = 1e4"), (inversions[2].γ, "inverted γ, λ = 1e2")]
 for (n, (γ, title)) in enumerate(panels)
     ax = Axis(fig[1, n]; title, xlabel = "x (km)", ylabel = "y (km)", aspect = DataAspect())
     hm = heatmap!(ax, x, y, masked(γ); colormap = :balance, colorrange = (-1, 1))
@@ -218,7 +157,7 @@ hm = heatmap!(ax, x, y, log10.(max.(centred_speed(uᵒ, vᵒ) .* year, 1)); colo
 Colorbar(fig[3, 1], hm; label = "log₁₀ speed (m/a)", vertical = false, flipaxis = false)
 
 r = inversions[2]
-ax = Axis(fig[2, 2]; title = "inverted − observed speed (m/a), λ = 1e-5", xlabel = "x (km)", aspect = DataAspect())
+ax = Axis(fig[2, 2]; title = "inverted − observed speed (m/a), λ = 1e2", xlabel = "x (km)", aspect = DataAspect())
 hm = heatmap!(ax, x, y, (centred_speed(r.u, r.v) .- centred_speed(uᵒ, vᵒ)) .* year; colormap = :balance,
               colorrange = (-300, 300))
 Colorbar(fig[3, 2], hm; vertical = false, flipaxis = false)

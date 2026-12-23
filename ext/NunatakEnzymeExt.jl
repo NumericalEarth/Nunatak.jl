@@ -27,6 +27,9 @@ using Enzyme.EnzymeRules
 using Enzyme.EnzymeCore: Annotation
 
 import Nunatak: solve!, picard_solve!, checkpointed_gradient!, stress_balance_gradient!
+using Nunatak.Inversions: InverseProblem, misfit, chain_rule!
+
+import Nunatak.Inversions: misfit_and_parameter_gradients!
 
 # Implicit adjoint of x = A(p)⁻¹ b: λ = A⁻ᵀ x̄, b̄ += λ, p̄ -= (∂(A x)/∂p)ᵀ λ.
 
@@ -630,6 +633,27 @@ function stress_balance_gradient!(dmodel, cost, model, workspace = stress_balanc
     # The first iterate is the initial guess, which the first coefficient update reads.
     copy_parent!(x̄ᵐ, x̄)
     linearized_stress_balance!(model, iterates[Npicard])
+    return J
+end
+
+
+# The velocity solve is reversed by adjoint Picard steps, so AD only sees the misfit and one Picard residual.
+function misfit_and_parameter_gradients!(problem::InverseProblem{<:IceSheetModel, <:Any, <:Any, typeof(solve_stress_balance!)})
+    model = problem.model
+    misfits = problem.misfits
+    dmodel = Enzyme.make_zero(model)
+    for c in problem.controls
+        fill_halo_regions!(c.parameter(model))
+    end
+    fill!(model.velocities.u, 0)
+    fill!(model.velocities.v, 0)
+    update_geometry_state!(model)
+    J = stress_balance_gradient!(dmodel, Const(m -> sum(f -> misfit(f, m), misfits)), model)
+    mode = differentiation_mode(architecture(model), Reverse)
+    for c in problem.controls
+        autodiff(mode, fill_halo_regions!, Const, Duplicated(c.parameter(model), c.parameter(dmodel)))
+        chain_rule!(c, c.parameter(dmodel))
+    end
     return J
 end
 
