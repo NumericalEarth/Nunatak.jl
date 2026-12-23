@@ -58,7 +58,10 @@ midpoint of edge ``ij`` to the centroid, whose outward normal times length is ``
 `compute_thickness_tendency!(G, H, velocities, a, m)` sums first-order upwind fluxes through these segments, with
 the velocity at the segment midpoint, and adds the surface mass balance minus the basal melt. Each segment is
 evaluated from both of its nodes with opposite signs, so volume is conserved to round-off without atomic
-operations. The boundary of the mesh is closed so far, ice fronts included.
+operations. Ice leaves through the front segments, each node of a segment carrying the upwind outflow
+``H \max(\mathbf{u}\cdot\hat{\mathbf{n}}, 0)\,\ell/2``; the rest of the boundary is closed.
+
+![The median-dual cell of a node and the face through which the upwind flux to a neighbour passes](../assets/schematics/triangle_dual_cell.svg)
 
 ## Time stepping
 
@@ -78,3 +81,5 @@ element and ``\varphi`` is the grounded part of the node's median-dual cell. Ins
 triangles, from the node to an edge midpoint and the centroid, each a sixth of the element, on which the grounded
 part of a linear ``f`` is exact. ``\varphi`` then moves continuously as the grounding line crosses an element; it
 scales the basal drag by ``\varphi`` and the basal melt by ``1 - \varphi``, as on a grid.
+
+![The grounded part of a node's median-dual cell inside one element crossed by the grounding line](../assets/schematics/triangle_grounded_fraction.svg)

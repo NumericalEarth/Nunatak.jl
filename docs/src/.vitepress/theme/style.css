@@ -372,3 +372,10 @@ mjx-container svg path {
 .nunatak-diagram .nd-note { fill: var(--vp-c-text-2); font: 12px var(--vp-font-family-base); }
 .nunatak-diagram .nd-arrow { stroke: var(--vp-c-text-3); stroke-width: 1.4; }
 .nunatak-diagram .nd-head { fill: var(--vp-c-text-3); }
+
+/* =========================
+   Schematics
+   ========================= */
+
+/* Drawn for a white page; inverting the lightness and turning the hue back keeps their colours on the dark theme. */
+.dark img[src*="schematics/"] { filter: invert(0.88) hue-rotate(180deg); }

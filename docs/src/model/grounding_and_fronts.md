@@ -29,6 +29,8 @@ the segment, where the ice is at flotation with thickness ``H^g = H_1 + \theta (
 with ``\Delta`` the face width. This captures the kink of the surface at the grounding line instead of averaging
 across it. The option is off by default.
 
+![Grounded fraction from the flotation function interpolated between cell centres, and the driving stress split at the grounding line](../assets/schematics/grounded_fraction.svg)
+
 Without a grounding treatment (`grounding = nothing`) all ice rests on the bed and ``s = b + H``.
 
 ## Ice masks
@@ -65,6 +67,8 @@ partial cell has no stress balance of its own and takes ``c`` from its full neig
 empties, the rate laws pass the retreat it could not take, shared equally, to its neighbours that hold ice; what
 they cannot take passes on in turn, up to `passes` times, and only what is left after the last pass is lost. The
 removed thickness accumulates in `calved_thickness`, which closes the volume budget.
+
+![The smooth ice mask as a function of thickness, and a calving front with a partially filled cell](../assets/schematics/ice_front.svg)
 
 - **[`ThicknessThresholdCalving`](@ref)** removes, in one step, a front cell whose ice is thinner than `thickness`.
 - **[`EigenCalving`](@ref)** [Levermann2012](@citep) retreats at ``c = K \max(\dot\varepsilon_1, 0) \max(\dot\varepsilon_2, 0)``,
