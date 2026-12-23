@@ -5,8 +5,9 @@ Sub-grid grounded fraction from the flotation function `f = H + ρw b / ρᵢ` (
 interpolated linearly between cell centers, so `φ ∈ [0, 1]` moves continuously as the grounding
 line crosses a cell. At a velocity point `φᵘ`, `φᵛ` is the grounded part of the segment joining the
 two neighboring centers; at a center `φ` is the grounded part of the cell.
-Friction is scaled by the face fractions `φᵘ`, `φᵛ` and melt by `1 - φ`. The densities come from
-`IceSheetConstants`.
+Friction is scaled by the face fractions `φᵘ`, `φᵛ` and, with `floating_melt = true` (the default), melt by
+`1 - φ`. Set `floating_melt = false` when the melt already vanishes beneath grounded ice, as for melt from an
+ocean model. The densities come from `IceSheetConstants`.
 
 With `driving_stress = true` the driving stress on a face that straddles the grounding line is integrated
 separately over its grounded and floating parts, with the surface kinked at the interpolated grounding line.
@@ -15,14 +16,16 @@ separately over its grounded and floating parts, with the surface kinked at the 
 julia> using Nunatak
 
 julia> SubgridGroundedFraction(driving_stress = true)
-SubgridGroundedFraction{true}()
+SubgridGroundedFraction{true, true}()
 ```
 """
-struct SubgridGroundedFraction{D} end
+struct SubgridGroundedFraction{D, M} end
 
-SubgridGroundedFraction(; driving_stress = false) = SubgridGroundedFraction{driving_stress}()
+SubgridGroundedFraction(; driving_stress = false, floating_melt = true) =
+    SubgridGroundedFraction{driving_stress, floating_melt}()
 
-Base.summary(::SubgridGroundedFraction{D}) where D = "SubgridGroundedFraction(driving_stress = $D)"
+Base.summary(::SubgridGroundedFraction{D, M}) where {D, M} =
+    "SubgridGroundedFraction(driving_stress = $D, floating_melt = $M)"
 
 # Bed passed to the driving stress when it resolves the grounding line inside a face, `nothing` otherwise.
 grounding_line_bed(::SubgridGroundedFraction{true}, b) = b

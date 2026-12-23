@@ -15,6 +15,7 @@ export VelocityVector, VelocityConjugateGradientSolver, JacobiPreconditioner, St
 export Convergence, FixedIterations, DampedRichardson, PicardIteration
 export solve!, adjoint_solve!, precondition!, picard_solve!
 export checkpointed_gradient!, stress_balance_gradient!, stress_balance_gradient_workspace
+export OceanCoupledIceSheet
 export InverseProblem, Control, FieldMisfit, VelocityMisfit, GradientPenalty, IdentityTransform, ExponentialTransform
 export cost_and_gradient!, control_vector
 
@@ -99,5 +100,6 @@ using .Inversions
 include("Models/velocity_misfit.jl")
 include("Models/time_stepping.jl")
 include("Models/triangle_ice_sheet_model.jl")
+include("Models/ocean_coupled_ice_sheet.jl")
 
 end # module Nunatak
