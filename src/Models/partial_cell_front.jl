@@ -75,11 +75,7 @@ Base.show(io::IO, front::PartialCellFront) = print(io, summary(front))
 
 initialize_front!(geometry, masking) = nothing
 
-"""
-$(TYPEDSIGNATURES)
-
-Flag every cell holding ice as full, with no partial cells; called by `set!` when the thickness is given.
-"""
+# Flag every cell holding ice as full, with no partial cells; called by `set!` when the thickness is given
 function initialize_front!(geometry, ::PartialCellFront)
     (; H, ice_mask, front_thickness) = geometry
     grid = H.grid
@@ -159,14 +155,6 @@ end
 
 advance_front!(masking, model, Δt) = nothing
 
-"""
-$(TYPEDSIGNATURES)
-
-Empty the full cells that drained, update the ice thickness `Hʳ` of the front cells, fill the front cells that
-reached it and pass their excess volume to empty neighbors, up to `front.passes` times, let the marine front cells
-calve under `front.calving`, then apply the surface mass balance and melt over `Δt` to the partial cells and to the
-cells that filled or calved.
-"""
 function advance_front!(front::PartialCellFront, model, Δt)
     grid = model.grid
     arch = architecture(grid)

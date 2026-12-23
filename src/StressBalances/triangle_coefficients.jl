@@ -52,13 +52,6 @@ end
     @inbounds η̄H.data[e] = glen_viscosity(ε̇ₑ², Ā, n) * H̄
 end
 
-"""
-$(TYPEDSIGNATURES)
-
-Compute the nodal basal drag coefficient `β = φ βᶠ(|u|, C, N)` on a `TriangleMesh` from the nodal velocity `(u, v)`,
-grounded flag `φ` and effective pressure `N`, with `βᶠ` the drag of `friction`. The drag is lumped to the nodes, as on the C-grid;
-a consistent mass matrix would differ at second order in the element size. With `friction = nothing` `β` is left unchanged.
-"""
 function compute_nodal_basal_drag!(β, friction, u, v, φ, N)
     mesh = β.mesh
     launch!(architecture(mesh), mesh, length(β), _compute_nodal_basal_drag!, β, u, v, φ, N, friction)
@@ -75,12 +68,6 @@ compute_nodal_basal_drag!(β, ::Nothing, args...) = nothing
     end
 end
 
-"""
-$(TYPEDSIGNATURES)
-
-Freeze the stress-balance coefficients on a `TriangleMesh` at the velocity `x`: element viscosity `η̄H` and nodal drag `β`.
-The argument list after `x` is the one `triangle_ssa_operator!` takes, so this is the `update_coefficients!` of `picard_solve!`.
-"""
 function update_triangle_stress_balance_coefficients!(x, η̄H, β, H, rheology, friction, φ, N)
     compute_element_viscosity!(η̄H, rheology, x.u, x.v, H)
     compute_nodal_basal_drag!(β, friction, x.u, x.v, φ, N)
@@ -183,31 +170,11 @@ end
     end
 end
 
-"""
-$(TYPEDSIGNATURES)
-
-Return the nodal geometry fields of a `TriangleMesh`: thickness `H`, surface `s`, bed `b`, grounded fraction `φ` and effective
-pressure `N`, all zero.
-"""
 ice_sheet_geometry(mesh::TriangleMesh) =
     (; H = NodeField(mesh), s = NodeField(mesh), b = NodeField(mesh), φ = NodeField(mesh), N = NodeField(mesh))
 
-"""
-$(TYPEDSIGNATURES)
-
-Return the stress-balance work fields of a `TriangleMesh`: element viscosity `η̄H`, nodal drag `β` and driving stress `τ`.
-"""
 ice_sheet_auxiliary_fields(mesh::TriangleMesh) = (; η̄H = ElementField(mesh), β = NodeField(mesh), τ = VelocityVector(mesh))
 
-"""
-$(TYPEDSIGNATURES)
-
-Update the nodal surface `s = max(b + H, (1 - ρᵢ / ρw) H)`, grounded fraction `φ` and effective pressure
-`N = max(ρᵢ g H + ρw g min(b, 0), 0)` of a `TriangleMesh` geometry from its thickness `H` and bed `b`.
-With `grounding = nothing` `φ` is one where the flotation function `f = H + ρw b / ρᵢ` is positive and zero elsewhere.
-With `SubgridGroundedFraction()` `φ` is the grounded part of the median-dual cell of each node, with `f` linear on
-each element, so it moves continuously as the grounding line crosses an element.
-"""
 function update_geometry!(geometry, constants, grounding = nothing)
     (; H, s, b, φ, N) = geometry
     mesh = H.mesh

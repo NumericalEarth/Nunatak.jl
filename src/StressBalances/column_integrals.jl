@@ -33,24 +33,11 @@ end
 
 @inline inverse_viscosity(i, j, k, ησ) = @inbounds 1 / ησ[i, j, k]
 
-"""
-$(TYPEDSIGNATURES)
-
-Shear integral `F₁(ζₖ) = H ∫₀^ζₖ (1 - ζ′) / η dζ′` from the bed to the center `ζₖ` of layer `k`,
-so the DIVA velocity there is `uᵇ (1 + βᵇ F₁)`. Depth-averaging `F₁` gives `F₂`.
-"""
 @inline shear_integral(i, j, k, σgrid, ησ, H) = @inbounds profile_integral(inverse_viscosity, i, j, k, σgrid, 1, ησ) * H[i, j, 1]
 
 @inline layer_thickness(k, σgrid) = znode(1, 1, k+1, σgrid, Center(), Center(), Face()) -
                                     znode(1, 1, k,   σgrid, Center(), Center(), Face())
 
-"""
-$(TYPEDSIGNATURES)
-
-Compute the depth-integrated viscosity `η̄H = H ∫₀¹ η dζ` and the DIVA shear integral
-`F₂ = H ∫₀¹ (1 - ζ)² / η dζ` from the column viscosity `ησ` on the σ grid.
-For uniform `η`, `η̄H = η H` and `F₂ = H / (3η)`. Given an ice mask `μ`, `η̄H` is scaled by it.
-"""
 function compute_column_integrals!(η̄H, F₂, ησ, H, μ = nothing)
     grid = H.grid
     σgrid = ησ.grid

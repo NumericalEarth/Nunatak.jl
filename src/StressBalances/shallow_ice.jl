@@ -120,12 +120,6 @@ end
     return ifelse(peripheral_node(i, j, 1, grid, ℓx, ℓy, Center()), zero(u), u)
 end
 
-"""
-$(TYPEDSIGNATURES)
-
-Compute the shallow-ice velocities from the thickness `H` and surface `s`, whose halos must be filled:
-the sliding velocities `uᵇ`, `vᵇ`, the layer velocities `uσ`, `vσ` and their exact depth averages `u`, `v`.
-"""
 function compute_shallow_ice_velocities!(velocities, H, s, φᵘ, φᵛ, rheology, friction, ρᵢg)
     (; u, v, uᵇ, vᵇ, uσ, vσ) = velocities
     grid = H.grid

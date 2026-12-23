@@ -257,12 +257,6 @@ end
 @inline residual_retreat(law, r) = r
 @inline residual_retreat(::Union{ThicknessThresholdCalving, MaximumExtentCalving}, r) = zero(r)
 
-"""
-$(TYPEDSIGNATURES)
-
-Shortest time for a rate calving law to calve a front cell, `A / (c ℓ)`, which bounds the time step in
-`cell_advection_timescale` so the front retreats less than a cell per step; infinite without one.
-"""
 calving_timescale(masking, model) = Inf
 calving_timescale(front::PartialCellFront, model) = rate_calving_timescale(front.calving, model)
 

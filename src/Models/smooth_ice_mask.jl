@@ -51,11 +51,7 @@ Base.summary(masking::SmoothIceMask) = string("SmoothIceMask(minimum_thickness =
     return t^2 * (3 - 2t)
 end
 
-"""
-$(TYPEDSIGNATURES)
-
-Compute the ice mask `μ` at cell centers from the thickness `H`.
-"""
+# Compute the ice mask `μ` at cell centers from the thickness `H`
 function compute_ice_mask!(μ, masking, H)
     grid = H.grid
     launch!(architecture(grid), grid, :xy, _compute_ice_mask!, μ, masking, H)

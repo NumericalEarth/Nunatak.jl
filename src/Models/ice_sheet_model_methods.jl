@@ -71,12 +71,6 @@ fields(model::ISM) = (; u = model.velocities.u, v = model.velocities.v, model.ge
 
 prognostic_fields(model::ISM) = (; H = model.geometry.H)
 
-"""
-$(TYPEDSIGNATURES)
-
-Diagnose the geometry (`s`, `φ`, `φᵘ`, `φᵛ`, `N`, `ice_mask`) from the thickness and bed, then solve the
-stress balance for the velocities if the velocity solver's `schedule` actuates.
-"""
 function update_state!(model::ISM, callbacks = [])
     update_geometry_state!(model)
     maybe_update_velocities!(model, model.velocity_solver)

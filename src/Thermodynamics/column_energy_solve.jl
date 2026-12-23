@@ -1,11 +1,6 @@
 maybe_step_thermodynamics!(model, ::Nothing) = nothing
 
-"""
-$(TYPEDSIGNATURES)
-
-Advance the energy once per ice time step, in the final stage of `update_state!` when the velocities are current.
-The time step is the time elapsed since the last energy step, so it stays correct for a sparse `schedule`.
-"""
+# Advance the energy once per ice time step, in the final stage of `update_state!` when the velocities are current
 function maybe_step_thermodynamics!(model, thermodynamics::EnthalpyThermodynamics)
     final_stage = model.clock.stage == model.timestepper.Nstages
     Δt = model.clock.time - thermodynamics.last_step_time[]
@@ -19,11 +14,7 @@ basal_drag(::SSA, auxiliary) = (auxiliary.βᵘ, auxiliary.βᵛ)
 basal_drag(::DIVA, auxiliary) = (auxiliary.βᵇᵘ, auxiliary.βᵇᵛ)
 basal_drag(::ShallowIce, auxiliary) = (auxiliary.βᵘ, auxiliary.βᵛ)
 
-"""
-$(TYPEDSIGNATURES)
-
-Compute the strain heating from the current velocities, then advance the enthalpy by `Δt`.
-"""
+# Compute the strain heating from the current velocities, then advance the enthalpy by `Δt`
 function step_thermodynamics!(model, thermodynamics, Δt)
     (; uᵇ, vᵇ, uσ, vσ) = model.velocities
     fill_halo_regions!((basal_drag(model.stress_balance, model.auxiliary)..., uᵇ, vᵇ))
@@ -33,22 +24,6 @@ function step_thermodynamics!(model, thermodynamics, Δt)
     return nothing
 end
 
-"""
-$(TYPEDSIGNATURES)
-
-Advance the enthalpy by `Δt` with the strain heating `Φ` already in the state, with one implicit tridiagonal solve
-per column, using finite volumes on the layers:
-
-`ρ (H⁺ E⁺ - Hⁿ Eⁿ) Δζ / Δt + ρ Δζ ∇⋅(Hⁿ u Eⁿ) + Q[k+1] - Q[k] = H⁺ Δζ Φ`.
-
-Horizontal transport is explicit first-order upwind. `Q` holds vertical advection with the volume flux `W` from
-`compute_layer_volume_fluxes!`, which makes uniform `E` an exact solution, and conduction `-K ∂E/∂z` with the
-diffusivity `K` lagged. Harmonic face averaging keeps the flux consistent across the cold-temperate transition.
-With `advection = nothing` the surface face carries the accumulation alone, and each layer's mass imbalance `r`
-enters as `-ρ r E`, so uniform `E` stays exact.
-The basal state then gives the melt rate, temperate layers drain above `drainage_water_fraction`, and the melt and
-drainage fill the water layer.
-"""
 function advance_enthalpy!(model, thermodynamics, Δt)
     (; grid, σgrid, constants) = model
     (; parameters, geothermal_flux, surface_temperature, ocean_temperature) = thermodynamics
@@ -79,11 +54,6 @@ end
 
 update_thermal_diagnostics!(model, ::Nothing) = nothing
 
-"""
-$(TYPEDSIGNATURES)
-
-Diagnose the temperature and water fraction from the enthalpy, then the rate factor of the rheology if it follows them.
-"""
 function update_thermal_diagnostics!(model, thermodynamics::EnthalpyThermodynamics)
     (; σgrid, constants) = model
     (; H) = model.geometry
