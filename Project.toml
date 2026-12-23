@@ -25,7 +25,7 @@ NunatakOptimExt = "Optim"
 NunatakReactantExt = "Reactant"
 
 [compat]
-Adapt = "4 - 4.7"
+Adapt = "4 - 4.7, 4"
 CUDA = "5.8.5, 5.9.1, 6"
 DocStringExtensions = "0.9"
 Enzyme = "0.13.78"
