@@ -13,8 +13,6 @@ function calving_channel_model(calving; Nx = 12, Ny = 4, Δx = 1e3, H₀ = 100, 
     return model
 end
 
-calved_volume(model) = sum(Array(interior(model.masking.calved_thickness))) * Azᶜᶜᶜ(1, 1, 1, model.grid)
-ice_volume(model) = sum(Array(interior(model.geometry.H))) * Azᶜᶜᶜ(1, 1, 1, model.grid)
 cpu_field(f) = Array(interior(f, :, :, 1))
 
 @testset "Calving" begin
