@@ -128,6 +128,8 @@ J = checkpointed_gradient!(dmodel, cost, model, Δt, Nt; checkpoint_interval = c
 - The gradient with respect to the initial state and the parameter fields accumulates in `dmodel`.
 - `model` is left at the final state.
 
+![A forward run stores checkpoints; each segment, last first, is rerun from its checkpoint under the tape and reversed](assets/schematics/checkpointed_gradient.svg)
+
 The test suite checks these gradients against finite differences, through converged Picard time steps and through
 energy steps. The [STREAMICE halfpipe adjoint benchmark](literated/halfpipe_streamice_adjoint.md) compares them with
 the TAF-generated adjoint of MITgcm STREAMICE.
