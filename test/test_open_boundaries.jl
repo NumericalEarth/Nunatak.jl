@@ -3,42 +3,6 @@ using Oceananigans.Grids: Open, TwoSided, halo_size
 using Oceananigans.Advection: cell_advection_timescale
 using Oceananigans.TimeSteppers: update_state!
 
-periodic_profile(ξ) = sin(2π * ξ / 64e3)
-
-function nesting_test_model(grid, thickness, bed, coefficient; exponent, preconditioner, shear = nothing, boundary_conditions = NamedTuple())
-    velocity_solver = StressBalanceSolver(grid; preconditioner = preconditioner(grid),
-                                          linear_iteration_control = Convergence(; reltol = 1e-13, maxiter = 10_000),
-                                          picard_iteration_control = Convergence(; reltol = 1e-12, maxiter = 500))
-    model = IceSheetModel(grid; Nσ = 4, velocity_solver, boundary_conditions, bed,
-                          rheology = GlenFlowLaw(grid; rate_factor = 1e-24, exponent),
-                          friction = WeertmanFriction(grid; coefficient, exponent = 1),
-                          stress_balance = DepthIntegrated(; shear, side_walls = NoSlipWalls()))
-    set!(model.geometry.H, thickness)
-    update_state!(model)
-    return model
-end
-
-boundary_column(a) = on_architecture(arch, reshape(a, :, 1))
-
-# A child on the parent cells o+1:o+16 across the open sides, driven by the parent's normal velocity at the open
-# faces and its tangential velocity averaged onto them. Thickness varies only along the open sides.
-function x_nesting_models(; o = 8, kwargs...)
-    parent_grid = RectilinearGrid(arch; size = (32, 16), halo = (4, 4), x = (0, 64e3), y = (0, 32e3), topology = (Periodic, Bounded, Flat))
-    child_grid = RectilinearGrid(arch; size = (16, 16), halo = (4, 4), x = (o * 2e3, (o + 16) * 2e3), y = (0, 32e3),
-                                 topology = (TwoSided{Open, Open}, Bounded, Flat))
-    thickness(x, y) = 400 + 6e-3 * y
-    bed(x, y) = 150 + 100 * periodic_profile(x)
-    coefficient(x, y) = 1e6 * (1.5 + periodic_profile(x + 1e4)) * (1 + y / 32e3)
-    parent = nesting_test_model(parent_grid, thickness, bed, coefficient; kwargs...)
-    u, v = Array(interior(parent.velocities.u)), Array(interior(parent.velocities.v))
-    boundary_conditions = (u = FieldBoundaryConditions(west = NormalFlowBoundaryCondition(boundary_column(u[o + 1, :, 1])),
-                                                       east = NormalFlowBoundaryCondition(boundary_column(u[o + 17, :, 1]))),
-                           v = FieldBoundaryConditions(west = ValueBoundaryCondition(boundary_column((v[o, :, 1] .+ v[o + 1, :, 1]) ./ 2)),
-                                                       east = ValueBoundaryCondition(boundary_column((v[o + 16, :, 1] .+ v[o + 17, :, 1]) ./ 2))))
-    child = nesting_test_model(child_grid, thickness, bed, coefficient; boundary_conditions, kwargs...)
-    return parent, child
-end
-
 function self_nesting_errors(::Val{1}; o = 8, kwargs...)
     parent, child = x_nesting_models(; o, kwargs...)
     u, v = Array(interior(parent.velocities.u)), Array(interior(parent.velocities.v))

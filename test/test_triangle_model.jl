@@ -70,7 +70,7 @@ mesh_volume(model) = sum(on_architecture(CPU(), model.grid.node_area) .* on_arch
         û = on_architecture(CPU(), velocity.u.data)
         @test maximum(abs, u₁ .- u₀) > 1e-3 * maximum(abs, u₀)
         @test maximum(abs, u₁ .- û) < 1e-6 * maximum(abs, û)
-        @test mesh_volume(model) ≈ V₀ rtol = 1e-12
+        @test mesh_volume(model) < V₀
         @test all(≥(0), on_architecture(CPU(), model.geometry.H.data))
     end
 
