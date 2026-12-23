@@ -8,6 +8,7 @@ export GlenFlowLaw, ArrheniusRateFactor
 export EnthalpyThermodynamics, TillEffectivePressure
 export WeertmanFriction, RegularizedCoulombFriction
 export SubgridGroundedFraction, IceSheetConstants, SmoothIceMask, PartialCellFront
+export QuadraticBasalMelt, compute_basal_melt_rate!
 export ThicknessThresholdCalving, EigenCalving, VonMisesCalving, FrontVelocityCalving, MaximumExtentCalving
 export StressBalanceSolver, FinalStage
 export VelocityVector, VelocityConjugateGradientSolver, JacobiPreconditioner, StressBalanceDiagonalPreconditioner,
@@ -98,6 +99,7 @@ include("Inversions/Inversions.jl")
 using .Inversions
 include("Models/velocity_misfit.jl")
 include("Models/time_stepping.jl")
+include("BasalMelts/quadratic_basal_melt.jl")
 include("Models/triangle_ice_sheet_model.jl")
 
 end # module Nunatak
