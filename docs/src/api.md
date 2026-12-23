@@ -1,6 +1,6 @@
 # API
 
 ```@autodocs
-Modules = [Nunatak]
+Modules = [Nunatak, Nunatak.Inversions]
 Private = false
 ```

@@ -85,6 +85,40 @@ function update_state!(model::ISM, callbacks = [])
     return nothing
 end
 
+"""
+$(TYPEDSIGNATURES)
+
+Diagnose the geometry of `model` and solve its stress balance starting from rest, so that the velocities depend
+on the current thickness and parameters alone. This is the forward function of a velocity [`InverseProblem`](@ref):
+with Enzyme loaded and `FixedIterations` Picard iterations, its gradient comes from adjoint Picard steps.
+
+```jldoctest
+julia> using Oceananigans, Nunatak
+
+julia> grid = RectilinearGrid(size = (8, 8), halo = (4, 4), x = (0, 1e5), y = (0, 1e5), topology = (Bounded, Bounded, Flat));
+
+julia> velocity_solver = StressBalanceSolver(grid; picard_iteration_control = FixedIterations(3));
+
+julia> model = IceSheetModel(grid; velocity_solver, rheology = GlenFlowLaw(grid; rate_factor = 1e-24),
+                             friction = WeertmanFriction(grid; coefficient = 3e6));
+
+julia> set!(model; H = (x, y) -> 1000 - 5e-3 * x);
+
+julia> solve_stress_balance!(model)
+
+julia> model.velocity_solver.iteration
+3
+```
+"""
+function solve_stress_balance!(model::ISM)
+    fill!(model.velocities.u, 0)
+    fill!(model.velocities.v, 0)
+    update_geometry_state!(model)
+    update_velocities!(model, model.velocity_solver)
+    fill_velocity_halos!(model)
+    return nothing
+end
+
 function update_geometry_state!(model::ISM)
     fill_halo_regions!(model.geometry.H, model.clock, fields(model))
     update_geometry!(model.geometry, model.grounding, model.masking, model.bed, model.constants, model.thermodynamics)

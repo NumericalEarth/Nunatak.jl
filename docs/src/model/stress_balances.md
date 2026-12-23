@@ -2,6 +2,7 @@
 
 Three approximations of the Stokes equations are available. The depth-integrated ones (SSA and DIVA) share a single
 velocity operator and solver; the shallow-ice approximation needs no linear solve.
+[How ice flows](ice_flow_basics.md) introduces the three, with schematics, for readers new to ice-sheet modelling.
 
 ## Shallow-ice approximation
 
