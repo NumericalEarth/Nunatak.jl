@@ -29,8 +29,15 @@ using LinearAlgebra: LinearAlgebra
 using Oceananigans
 using Oceananigans: AbstractModel
 using Oceananigans.Advection: div_Uc, UpwindBiased, BoundsPreservingWENO, materialize_advection, update_bounds_preserving_limiter!,
-                             _advective_tracer_flux_x, _advective_tracer_flux_y, _biased_interpolate_xᶠᵃᵃ, _biased_interpolate_yᵃᶠᵃ,
+                             _advective_tracer_flux_x, _advective_tracer_flux_y,
                              LeftBias, RightBias, upwind_biased_product, rescaled_reconstruction
+# Oceananigans 0.120 renamed the biased face interpolations.
+@static if isdefined(Oceananigans.Advection, :biased_interpolate_xᶠᶜᶜ)
+    using Oceananigans.Advection: biased_interpolate_xᶠᶜᶜ, biased_interpolate_yᶜᶠᶜ
+else
+    const biased_interpolate_xᶠᶜᶜ = Oceananigans.Advection._biased_interpolate_xᶠᵃᵃ
+    const biased_interpolate_yᶜᶠᶜ = Oceananigans.Advection._biased_interpolate_yᵃᶠᵃ
+end
 using Oceananigans.Architectures: on_architecture, device, convert_to_device
 using Oceananigans.BoundaryConditions: DefaultBoundaryCondition, default_auxiliary_bc
 using Oceananigans.DistributedComputations: Distributed, MPI, all_reduce, all_reduce!, reconstruct_global_grid, synchronize_communication!
