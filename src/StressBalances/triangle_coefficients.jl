@@ -64,7 +64,7 @@ compute_nodal_basal_drag!(β, ::Nothing, args...) = nothing
     n = @index(Global, Linear)
     @inbounds begin
         U = sqrt(u.data[n]^2 + v.data[n]^2 + friction.velocity_regularization^2)
-        β.data[n] = φ.data[n] * basal_drag(U, friction.coefficient.data[n], N.data[n], friction)
+        β.data[n] = φ.data[n] * basal_drag(U, friction.coefficient.data[n], N.data[n], friction) + friction.minimum_drag
     end
 end
 
