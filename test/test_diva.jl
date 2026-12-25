@@ -1,4 +1,4 @@
-using Nunatak: ice_sheet_velocities, ice_sheet_auxiliary_fields, update_diva_coefficients!, compute_velocity_profile!
+using Nunatak: ice_sheet_velocities, ice_sheet_auxiliary_fields, update_diva_coefficients!, compute_velocity_profile!, ssa_operator!
 
 # Uniform slab under a uniform driving stress τ with linear sliding: membrane stresses vanish and
 # DIVA must reproduce the shallow-ice profile u(ζ) = τ / C + 2A τⁿ H (1 - (1 - ζ)ⁿ⁺¹) / (n + 1).

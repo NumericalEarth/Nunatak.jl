@@ -24,10 +24,15 @@ gradients through whole simulations for inversions and sensitivity studies.
   σ-grid.
 - **Adjoints**: Enzyme reverse-mode rules for the velocity solve, including a fixed-point adjoint of the Picard
   iteration, plus checkpointed gradients through time stepping.
+- **Inversions**: controls, misfits and regularization for fitting the basal friction coefficient or the rate factor
+  to observations, with Optim.jl optimizers.
+- **Triangle meshes**: the shallow-shelf stress balance and thickness transport on unstructured triangle meshes.
+- **Open boundaries**: regional models with prescribed inflow and outflow through open sides, for nesting in a
+  larger model.
 
 ## Installation
 
-Nunatak is not registered yet. Add it from its repository:
+Nunatak is registered in the Julia General registry:
 
 ```julia
 using Pkg
@@ -56,8 +61,9 @@ simulation = Simulation(model; Δt = 1year, stop_time = 100years)
 run!(simulation)
 ```
 
-`examples/` has tutorials: an ice cap grown with shallow ice, a marine ice sheet advancing into the ocean, and a
-basal friction inversion with Enzyme gradients.
+`examples/` has tutorials: an ice cap grown with shallow ice, a marine ice sheet advancing into the ocean, a
+basal friction inversion with Enzyme gradients, an ice shelf in a bay on a triangle mesh, and a regional model
+nested in a larger one.
 
 ## Validation
 
@@ -70,7 +76,10 @@ The test suite runs on CPU and GPU. `benchmarks/` holds longer runs against publ
 | Floating shelf in a channel with an advancing calving front | MITgcm STREAMICE `verification/halfpipe_streamice` |
 | STREAMICE halfpipe adjoint, gradient with respect to basal melt | MITgcm STREAMICE `verification/halfpipe_streamice` (`input_ad`) |
 | MISMIP+ spin-up and melt experiments | Asay-Davis et al. (2016); STREAMICE in Cornford et al. (2020) |
+| Steady grounding line of a marine flowline | Schoof (2007) |
+| CalvingMIP circular and Thule domains, Exp1 to Exp4 | CalvingMIP |
 | Steady and cyclic polythermal slabs | Kleiner et al. (2015) |
+| Confined square ice shelf on triangle meshes | DJUICE / ISSM `test101` |
 
 See `benchmarks/README.md` for how to run them and for the reference values.
 

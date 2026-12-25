@@ -17,12 +17,11 @@ $(TYPEDEF)
 
 A scalar field on a `TriangleMesh`, one value per node or per element.
 
-$(TYPEDFIELDS)
+- `data`: device vector of values
+- `mesh`: the mesh
 """
 struct MeshField{L, D, M}
-    "device vector of values"
     data :: D
-    "the mesh"
     mesh :: M
     MeshField{L}(data::D, mesh::M) where {L, D, M} = new{L, D, M}(data, mesh)
 end
@@ -94,6 +93,7 @@ function set!(f::ElementField, value::Function)
 end
 
 fill_halo_regions!(::MeshField, args...; kwargs...) = nothing
+boundary_conditions(::MeshField) = nothing
 fill_halo_regions!(::NTuple{N, MeshField}, args...; kwargs...) where N = nothing
 
 parameter_field(mesh::TriangleMesh, value, LX = Center, LY = Center) = set!(NodeField(mesh), value)
@@ -137,6 +137,11 @@ end
     @inbounds w.data[n] = x.data[n] * y.data[n]
 end
 
-zero_open_boundary_faces!(x::VelocityVector{<:MeshField}) = x
+function zero_open_boundary_faces!(x::VelocityVector{<:MeshField})
+    mesh = x.u.mesh
+    x.u.data .= ifelse.(mesh.constrained_u, zero(eltype(x.u.data)), x.u.data)
+    x.v.data .= ifelse.(mesh.constrained_v, zero(eltype(x.v.data)), x.v.data)
+    return x
+end
 
 LinearAlgebra.dot(x::VelocityVector{<:MeshField}, y::VelocityVector{<:MeshField}) = vector_dot!(VelocityVector(x.u.mesh), x, y)

@@ -1,9 +1,12 @@
 module NunatakEnzymeExt
 
 using Nunatak
-using Nunatak: VelocityVector, VelocityConjugateGradientSolver, PicardIteration, Convergence
-using Nunatak: axpy!, subtract!, vector_dot!, time_steps!, zero_open_boundary_faces!
+using Nunatak: VelocityVector, VelocityConjugateGradientSolver, PicardIteration, Convergence, FixedIterations
+using Nunatak: axpy!, subtract!, vector_dot!, time_steps!, zero_open_boundary_faces!, zero_identity_rows!
 using Nunatak: overwritten_coefficients
+using Nunatak: ssa_problem!, update_stress_balance_coefficients!, update_geometry_state!, extend_depth_average!,
+               fill_velocity_halos!, stress_balance_gradient_workspace
+using Nunatak.Oceananigans.Architectures: ReactantState, architecture
 using Nunatak: GlenFlowLaw, ArrheniusRateFactor, MeshField
 using Nunatak.Oceananigans: prognostic_state, restore_prognostic_state!, time_step!
 using Nunatak.Oceananigans: Field
@@ -23,7 +26,10 @@ using Enzyme
 using Enzyme.EnzymeRules
 using Enzyme.EnzymeCore: Annotation
 
-import Nunatak: solve!, picard_solve!, checkpointed_gradient!
+import Nunatak: solve!, picard_solve!, checkpointed_gradient!, stress_balance_gradient!
+using Nunatak.Inversions: InverseProblem, misfit, chain_rule!
+
+import Nunatak.Inversions: misfit_and_parameter_gradients!
 
 # Implicit adjoint of x = A(p)⁻¹ b: λ = A⁻ᵀ x̄, b̄ += λ, p̄ -= (∂(A x)/∂p)ᵀ λ.
 
@@ -114,6 +120,8 @@ function EnzymeRules.reverse(config, func::Const{typeof(solve!)}, ::Type{RT}, ta
     x̄ = copy_vector(shadow(x), solution)
     # Velocities on open boundary faces are boundary data; their adjoint is not part of the solve.
     zero_open_boundary_faces!(x̄)
+    # The solution on identity rows does not depend on the parameters, and their cotangent would set the solver tolerance.
+    zero_identity_rows!(x̄, solver.val.adjoint_operation!, vals...)
 
     λ = adjoint_vector(solver.val)
     adjoint_solve!(λ, solver.val, x̄, vals...)
@@ -344,6 +352,7 @@ function EnzymeRules.reverse(config, func::Const{typeof(picard_solve!)}, ::Type{
         copyto!(r, x̄)
         axpy!(1, ȳ, r)
         zero_open_boundary_faces!(r)
+        zero_identity_rows!(r, solver.adjoint_operation!, vals...)
         copyto!(λ⁺, λ)
         adjoint_solve!(λ⁺, solver, r, vals...)
         subtract!(r, λ⁺, λ)
@@ -544,6 +553,157 @@ function checkpointed_gradient!(dmodel, cost, model, Δt, Nt; checkpoint_interva
     end
 
     restore_prognostic_state!(model, final_state)
+    return J
+end
+
+#####
+##### Stress-balance gradient from adjoint Picard steps
+#####
+
+# Reactant cannot use runtime activity; strong zeros keep its gradients of overwritten fields finite.
+differentiation_mode(arch, mode) = set_runtime_activity(mode)
+differentiation_mode(::ReactantState, mode) = set_strong_zero(mode)
+
+solved_dot(a, b) = sum(solved_cells(a.u) .* solved_cells(b.u)) + sum(solved_cells(a.v) .* solved_cells(b.v))
+
+function copy_parent!(y, x)
+    parent(y.u) .= parent(x.u)
+    parent(y.v) .= parent(x.v)
+    return nothing
+end
+
+# The SSA problem with its coefficients frozen at the Picard iterate xₖ.
+function linearized_stress_balance!(model, xₖ)
+    update_geometry_state!(model)
+    τ, coefficients = ssa_problem!(model)
+    update_stress_balance_coefficients!(xₖ, coefficients...)
+    return τ, coefficients
+end
+
+# ⟨λ, τ − A(c(xₖ)) xₖ₊₁⟩: its gradient at fixed λ = A⁻ᵀ x̄ₖ₊₁ is the adjoint of the Picard step xₖ → xₖ₊₁.
+function picard_residual(model, xₖ, xₖ₊₁, λ)
+    τ, coefficients = linearized_stress_balance!(model, xₖ)
+    solver = model.velocity_solver.linear_solver
+    q = solver.operator_product
+    solver.linear_operation!(q, xₖ₊₁, coefficients...)
+    return solved_dot(λ, τ) - solved_dot(λ, q)
+end
+
+function complete_velocities!(model)
+    extend_depth_average!(model.velocities)
+    fill_velocity_halos!(model)
+    return nothing
+end
+
+function stress_balance_gradient!(dmodel, cost, model, workspace = stress_balance_gradient_workspace(model))
+    (; iterates, x̄, x̄ₖ, λ) = workspace
+    solver = model.velocity_solver.linear_solver
+    arch = architecture(model)
+    x = VelocityVector(model.velocities.u, model.velocities.v)
+    x̄ᵐ = VelocityVector(dmodel.velocities.u, dmodel.velocities.v)
+    Npicard = length(iterates) - 1
+
+    copy_parent!(first(iterates), x)
+    for k in 1:Npicard
+        τ, coefficients = linearized_stress_balance!(model, iterates[k])
+        copyto!(iterates[k+1], iterates[k])
+        solve!(iterates[k+1], solver, τ, coefficients...)
+        fill_halo_regions!(iterates[k+1])
+    end
+    copy_parent!(x, last(iterates))
+    complete_velocities!(model)
+    model.velocity_solver.iteration = Npicard
+
+    _, J = autodiff(differentiation_mode(arch, ReverseWithPrimal), cost, Active, Duplicated(model, dmodel))
+    mode = differentiation_mode(arch, Reverse)
+    autodiff(mode, complete_velocities!, Const, Duplicated(model, dmodel))
+    copy_parent!(x̄, x̄ᵐ)
+    zero_shadow!(x̄ᵐ)
+
+    for k in Npicard:-1:1
+        _, coefficients = linearized_stress_balance!(model, iterates[k])
+        zero_shadow!(λ)
+        adjoint_solve!(λ, solver, x̄, coefficients...)
+        zero_shadow!(x̄ₖ)
+        autodiff(mode, picard_residual, Active, Duplicated(model, dmodel), Duplicated(iterates[k], x̄ₖ),
+                 Const(iterates[k+1]), Const(λ))
+        copy_parent!(x̄, x̄ₖ)
+    end
+
+    # The first iterate is the initial guess, which the first coefficient update reads.
+    copy_parent!(x̄ᵐ, x̄)
+    linearized_stress_balance!(model, iterates[Npicard])
+    return J
+end
+
+
+# A fixed number of Picard steps is reversed step by step; a converged solve uses the fixed-point adjoint rule.
+velocity_solve_gradient!(::PicardIteration{<:FixedIterations}, dmodel, cost, model) = stress_balance_gradient!(dmodel, cost, model)
+
+# At the fixed point x every Picard step is the same, so the reversed steps form the Neumann series of the
+# fixed-point adjoint; they are summed until the adjoint increment λ is small next to the accumulated adjoint Λ.
+function velocity_solve_gradient!(picard::PicardIteration{<:Convergence}, dmodel, cost, model)
+    solver = model.velocity_solver.linear_solver
+    arch = architecture(model)
+    control = picard.adjoint_iteration_control
+    x = VelocityVector(model.velocities.u, model.velocities.v)
+    x̄ᵐ = VelocityVector(dmodel.velocities.u, dmodel.velocities.v)
+
+    solve_stress_balance!(model)
+    xₖ = copy_vector(x)
+    xₖ₊₁ = copy_vector(x)
+    x̄, x̄ₖ, λ, Λ = (VelocityVector(model.grid) for _ in 1:4)
+    foreach(zero_shadow!, (x̄, x̄ₖ, λ, Λ))
+
+    _, J = autodiff(differentiation_mode(arch, ReverseWithPrimal), cost, Active, Duplicated(model, dmodel))
+    mode = differentiation_mode(arch, Reverse)
+    autodiff(mode, complete_velocities!, Const, Duplicated(model, dmodel))
+    copy_parent!(x̄, x̄ᵐ)
+    zero_shadow!(x̄ᵐ)
+
+    w = solver.dot_workspace
+    iteration = 0
+    Δ = typemax(control.reltol)
+    M = zero(control.reltol)
+
+    while Δ > max(control.reltol * M, control.abstol) && iteration < control.maxiter
+        _, coefficients = linearized_stress_balance!(model, xₖ)
+        zero_shadow!(λ)
+        adjoint_solve!(λ, solver, x̄, coefficients...)
+        axpy!(1, λ, Λ)
+        zero_shadow!(x̄ₖ)
+        autodiff(mode, picard_residual, Active, Duplicated(model, dmodel), Duplicated(xₖ, x̄ₖ), Const(xₖ₊₁), Const(λ))
+        copy_parent!(x̄, x̄ₖ)
+        Δ = sqrt(vector_dot!(w, λ, λ))
+        M = sqrt(vector_dot!(w, Λ, Λ))
+        iteration += 1
+    end
+
+    Δ > max(control.reltol * M, control.abstol) && @warn "Picard adjoint did not converge in $(control.maxiter) iterations: ‖λ‖ = $Δ, ‖Λ‖ = $M"
+
+    # A converged fixed point does not depend on the initial guess.
+    zero_shadow!(x̄ᵐ)
+    linearized_stress_balance!(model, xₖ)
+    return J
+end
+
+function misfit_and_parameter_gradients!(problem::InverseProblem{<:IceSheetModel, <:Any, <:Any, typeof(solve_stress_balance!)})
+    model = problem.model
+    misfits = problem.misfits
+    dmodel = Enzyme.make_zero(model)
+    for c in problem.controls
+        fill_halo_regions!(c.parameter(model))
+    end
+    fill!(model.velocities.u, 0)
+    fill!(model.velocities.v, 0)
+    update_geometry_state!(model)
+    cost = Const(m -> sum(f -> misfit(f, m), misfits))
+    J = velocity_solve_gradient!(model.velocity_solver.picard, dmodel, cost, model)
+    mode = differentiation_mode(architecture(model), Reverse)
+    for c in problem.controls
+        autodiff(mode, fill_halo_regions!, Const, Duplicated(c.parameter(model), c.parameter(dmodel)))
+        chain_rule!(c, c.parameter(dmodel))
+    end
     return J
 end
 

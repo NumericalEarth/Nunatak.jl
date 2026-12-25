@@ -4,32 +4,32 @@ $(TYPEDEF)
 Material constants and regularization widths of the enthalpy formulation, passed to the kernels.
 Defaults follow PISM `pism_config.cdl` and Table A1 of Kleiner et al. (2015, The Cryosphere 9).
 
-$(TYPEDFIELDS)
+- `heat_capacity`: specific heat capacity of ice `cᵢ` (J kg⁻¹ K⁻¹)
+- `thermal_conductivity`: thermal conductivity of ice `kᵢ` (W m⁻¹ K⁻¹)
+- `latent_heat`: latent heat of fusion `L` (J kg⁻¹)
+- `clausius_clapeyron`: Clausius-Clapeyron constant `β` (K Pa⁻¹)
+- `melting_temperature`: melting temperature at zero pressure `T₀` (K)
+- `reference_temperature`: temperature at which the enthalpy is zero `Tᵣ` (K)
+- `temperate_diffusivity_ratio`: ratio of temperate to cold enthalpy diffusivity
+- `enthalpy_blend_width`: enthalpy width of the cold-temperate blend and of the basal switch (J kg⁻¹)
+- `water_layer_blend_thickness`: basal water thickness over which the base becomes wet (m)
+- `minimum_thickness`: columns thinner than this are ice free and hold the surface enthalpy (m)
+- `drainage_water_fraction`: water fraction above which temperate ice drains to the bed
+- `maximum_drainage_rate`: largest drainage rate of the water fraction (s⁻¹), reached at three times the drainage water
+  fraction
 """
 struct EnthalpyParameters{FT}
-    "specific heat capacity of ice `cᵢ` (J kg⁻¹ K⁻¹)"
     heat_capacity :: FT
-    "thermal conductivity of ice `kᵢ` (W m⁻¹ K⁻¹)"
     thermal_conductivity :: FT
-    "latent heat of fusion `L` (J kg⁻¹)"
     latent_heat :: FT
-    "Clausius-Clapeyron constant `β` (K Pa⁻¹)"
     clausius_clapeyron :: FT
-    "melting temperature at zero pressure `T₀` (K)"
     melting_temperature :: FT
-    "temperature at which the enthalpy is zero `Tᵣ` (K)"
     reference_temperature :: FT
-    "ratio of temperate to cold enthalpy diffusivity"
     temperate_diffusivity_ratio :: FT
-    "enthalpy width of the cold-temperate blend and of the basal switch (J kg⁻¹)"
     enthalpy_blend_width :: FT
-    "basal water thickness over which the base becomes wet (m)"
     water_layer_blend_thickness :: FT
-    "columns thinner than this are ice free and hold the surface enthalpy (m)"
     minimum_thickness :: FT
-    "water fraction above which temperate ice drains to the bed"
     drainage_water_fraction :: FT
-    "largest drainage rate of the water fraction (s⁻¹), reached at three times the drainage water fraction"
     maximum_drainage_rate :: FT
 end
 
@@ -45,28 +45,29 @@ temperate layer is insulating (Kleiner et al., 2015, Eq. 6), so all basal heat m
 With `effective_pressure = TillEffectivePressure(grid)` the water drains slowly from the till, is capped at the
 till's capacity, and sets the effective pressure of the friction law.
 Horizontal advection is explicit and first-order upwind, so an energy step needs `u Δt / Δx ≤ 1`.
-Stepping the energy on a sparse `schedule` counts the elapsed time in that limit.
+Stepping the energy on a sparse `schedule` counts the elapsed time in that limit; `cell_advection_timescale`
+includes it, divided by the interval of an `IterationInterval` schedule.
 
-$(TYPEDFIELDS)
+- `parameters`: `EnthalpyParameters`
+- `geothermal_flux`: geothermal heat flux into the base `G` (W m⁻²)
+- `surface_temperature`: surface temperature `Tₛ` (K), capped at the melting temperature
+- `ocean_temperature`: temperature of the ocean at the base of floating ice (K)
+- `schedule`: schedule of the energy steps; the elapsed time since the last step is the time step
+- `state`: fields and column solver, built by `IceSheetModel`
+- `last_step_time`: time of the last energy step
+- `grounded_melt_coupling`: whether grounded melt and drainage thin the ice
+- `effective_pressure`: `TillEffectivePressure` that sets the effective pressure from `Hw`, or `nothing` for a bed
+  connected to the ocean
 """
 struct EnthalpyThermodynamics{P, G, TS, TO, SC, ST, LT, EP}
-    "`EnthalpyParameters`"
     parameters :: P
-    "geothermal heat flux into the base `G` (W m⁻²)"
     geothermal_flux :: G
-    "surface temperature `Tₛ` (K), capped at the melting temperature"
     surface_temperature :: TS
-    "temperature of the ocean at the base of floating ice (K)"
     ocean_temperature :: TO
-    "schedule of the energy steps; the elapsed time since the last step is the time step"
     schedule :: SC
-    "fields and column solver, built by `IceSheetModel`"
     state :: ST
-    "time of the last energy step"
     last_step_time :: LT
-    "whether grounded melt and drainage thin the ice"
     grounded_melt_coupling :: Bool
-    "`TillEffectivePressure` that sets the effective pressure from `Hw`, or `nothing` for a bed connected to the ocean"
     effective_pressure :: EP
 end
 
@@ -126,11 +127,7 @@ end
 
 Base.summary(th::EnthalpyThermodynamics) = string("EnthalpyThermodynamics(schedule = ", summary(th.schedule), ")")
 
-"""
-$(TYPEDSIGNATURES)
-
-Build the fields and the column solver of `thermodynamics` on `σgrid`, and start the enthalpy at the surface value.
-"""
+# Build the fields and the column solver of `thermodynamics` on `σgrid`, and start the enthalpy at the surface value
 function materialize_thermodynamics(thermodynamics::EnthalpyThermodynamics, grid, σgrid, clock)
     FT = eltype(grid)
 

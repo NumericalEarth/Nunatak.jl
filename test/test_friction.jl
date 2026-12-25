@@ -62,6 +62,11 @@ end
     @test all(uniform_drag(weertman, grid, U) .≈ C * U^(m - 1))
     @test all(uniform_drag(weertman, grid, U; φ₀ = 0.5) .≈ C * U^(m - 1) / 2)
 
+    β₀ = 1e3
+    floored = WeertmanFriction(grid; coefficient = C, exponent = m, velocity_regularization = 0, minimum_drag = β₀)
+    @test all(uniform_drag(floored, grid, U; φ₀ = 0) .≈ β₀)
+    @test all(uniform_drag(floored, grid, U; φ₀ = 0.5) .≈ C * U^(m - 1) / 2 + β₀)
+
     α², N₀ = 0.5, 1e6
     coulomb = RegularizedCoulombFriction(grid; coefficient = C, coulomb_coefficient = α², exponent = m, velocity_regularization = 0)
     @test uniform_drag(coulomb, grid, 1e-12; N₀)[1] / (C * 1e-12^(m - 1)) ≈ 1 rtol = 1e-3
@@ -91,6 +96,26 @@ end
         precondition!(z, StressBalanceDiagonalPreconditioner(), r, coefficients...)
         @test interior(z.u)[2:Nx, :, 1] .* interior(exact_diagonal.u)[2:Nx, :, 1] ≈ ones(Nx - 1, Ny)
         @test interior(z.v)[:, 2:Ny, 1] .* interior(exact_diagonal.v)[:, 2:Ny, 1] ≈ ones(Nx, Ny - 1)
+    end
+
+    strip_grid = RectilinearGrid(arch; size = (6, 5), x = (0, 6), y = (0, 5), topology = (Bounded, Bounded, Flat))
+    η̄H, η̄Hᶠᶠ = Field{Center, Center, Nothing}(strip_grid), Field{Face, Face, Nothing}(strip_grid)
+    set!(η̄H, (x, y) -> ifelse((1 < x < 5) & (2 < y < 3), 1, 0))
+    fill_halo_regions!(η̄H)
+    sideways = VelocityVector(strip_grid)
+    set!(sideways.v, (x, y) -> ifelse((2 < x < 3) & (1.5 < y < 3.5), 1, 0))
+    fill_halo_regions!(sideways)
+    for minimum_drag in (0, β₀)
+        friction = WeertmanFriction(strip_grid; coefficient = C, exponent = m, minimum_drag)
+        βᵘ, βᵛ = Field{Face, Center, Nothing}(strip_grid), Field{Center, Face, Nothing}(strip_grid)
+        u, v = XFaceField(strip_grid), YFaceField(strip_grid)
+        φᵘ, φᵛ = XFaceField(strip_grid), YFaceField(strip_grid)
+        fill_halo_regions!((u, v))
+        compute_basal_drag!(βᵘ, βᵛ, friction, u, v, φᵘ, φᵛ, nothing)
+        q = VelocityVector(strip_grid)
+        ssa_operator!(q, sideways, η̄H, η̄Hᶠᶠ, βᵘ, βᵛ, FreeSlipWalls())
+        @test Array(interior(q.v))[3, 3:4, 1] ≈ [minimum_drag, minimum_drag] atol = 1e-12
+        @test maximum(abs, Array(interior(q.u))) ≤ 1e-12
     end
 
     contrast_grid = RectilinearGrid(arch; size = (48, 32), x = (0, 1), y = (0, 1), topology = (Bounded, Periodic, Flat))

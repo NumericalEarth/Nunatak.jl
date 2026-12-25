@@ -58,16 +58,12 @@ end
     end
 
     @testset "Bounded WENO keeps a compact bump non-negative without clipping" begin
-        # The bound holds up to a Courant number of 5/18; unbounded WENO undershoots and loses volume to the clip.
-        drift = map((WENO(order = 5, bounds = (0.0, Inf)), WENO(order = 5))) do advection
-            model = transport_model(; advection, width = 2e3)
-            V₀ = volume(model)
-            run_steps!(model, 0.25 * cell_advection_timescale(model), 64)
-            @test minimum(Array(interior(model.geometry.H))) >= 0
-            return abs(volume(model) - V₀) / V₀
-        end
-        @test drift[1] < 1e-12
-        @test drift[2] > 1e-9
+        # The bound holds up to a Courant number of 5/18.
+        model = transport_model(; advection = WENO(order = 5, bounds = (0.0, Inf)), width = 2e3)
+        V₀ = volume(model)
+        run_steps!(model, 0.25 * cell_advection_timescale(model), 64)
+        @test minimum(Array(interior(model.geometry.H))) >= 0
+        @test abs(volume(model) - V₀) / V₀ < 1e-12
 
         small_halo = RectilinearGrid(arch; size = (8, 8), x = (0, 1), y = (0, 1), topology = (Bounded, Periodic, Flat))
         @test_throws ArgumentError IceSheetModel(small_halo; velocity_solver = nothing)

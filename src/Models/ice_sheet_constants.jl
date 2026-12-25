@@ -3,14 +3,13 @@ $(TYPEDEF)
 
 Physical constants shared by the driving stress, the flotation condition and the effective pressure.
 
-$(TYPEDFIELDS)
+- `ice_density`: ice density `ρᵢ` (kg m⁻³)
+- `ocean_density`: ocean density `ρw` (kg m⁻³)
+- `gravitational_acceleration`: gravitational acceleration `g` (m s⁻²)
 """
 struct IceSheetConstants{FT}
-    "ice density `ρᵢ` (kg m⁻³)"
     ice_density :: FT
-    "ocean density `ρw` (kg m⁻³)"
     ocean_density :: FT
-    "gravitational acceleration `g` (m s⁻²)"
     gravitational_acceleration :: FT
 end
 

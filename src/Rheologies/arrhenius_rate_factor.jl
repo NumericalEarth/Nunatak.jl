@@ -5,26 +5,25 @@ Constants of the Paterson and Budd (1982, Cold Reg. Sci. Technol. 6) rate factor
 Lliboutry and Duval (1985, Ann. Geophys. 3) as written by Greve and Blatter (2009). Defaults are the values in
 PISM `pism_config.cdl` (`flow_law.Paterson_Budd.*`, `flow_law.gpbld.*`, `constants.ideal_gas_constant`).
 
-$(TYPEDFIELDS)
+- `cold_prefactor`: prefactor of the cold branch (Pa⁻³ s⁻¹)
+- `warm_prefactor`: prefactor of the warm branch (Pa⁻³ s⁻¹)
+- `cold_activation_energy`: activation energy of the cold branch (J mol⁻¹)
+- `warm_activation_energy`: activation energy of the warm branch (J mol⁻¹)
+- `transition_temperature`: pressure-adjusted temperature that separates the branches (K)
+- `transition_width`: width of the blend between the branches, centered on `transition_temperature` (K)
+- `gas_constant`: ideal gas constant `R` (J mol⁻¹ K⁻¹)
+- `water_softening_coefficient`: coefficient of the water fraction in the softening `1 + c ω`
+- `maximum_water_fraction`: water fraction above which the softening stops growing
 """
 struct ArrheniusParameters{FT}
-    "prefactor of the cold branch (Pa⁻³ s⁻¹)"
     cold_prefactor :: FT
-    "prefactor of the warm branch (Pa⁻³ s⁻¹)"
     warm_prefactor :: FT
-    "activation energy of the cold branch (J mol⁻¹)"
     cold_activation_energy :: FT
-    "activation energy of the warm branch (J mol⁻¹)"
     warm_activation_energy :: FT
-    "pressure-adjusted temperature that separates the branches (K)"
     transition_temperature :: FT
-    "width of the blend between the branches, centered on `transition_temperature` (K)"
     transition_width :: FT
-    "ideal gas constant `R` (J mol⁻¹ K⁻¹)"
     gas_constant :: FT
-    "coefficient of the water fraction in the softening `1 + c ω`"
     water_softening_coefficient :: FT
-    "water fraction above which the softening stops growing"
     maximum_water_fraction :: FT
 end
 
@@ -34,12 +33,11 @@ $(TYPEDEF)
 Rate factor `A(T′, ω)` diagnosed from the enthalpy on every layer of the σ grid. `IceSheetModel` builds its
 `field`, and needs `EnthalpyThermodynamics`, which update the field after each energy step.
 
-$(TYPEDFIELDS)
+- `parameters`: `ArrheniusParameters`
+- `field`: rate factor (Pa⁻³ s⁻¹) on the σ grid
 """
 struct ArrheniusRateFactor{P, A}
-    "`ArrheniusParameters`"
     parameters :: P
-    "rate factor (Pa⁻³ s⁻¹) on the σ grid"
     field :: A
 end
 

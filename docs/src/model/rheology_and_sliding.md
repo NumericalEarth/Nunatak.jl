@@ -31,6 +31,8 @@ at the pressure-adjusted temperature ``T'`` and water fraction ``\omega``. The l
 the cold and warm branches with a smoothstep, which removes the jump of about 1% at the transition temperature and
 keeps the derivative continuous. Defaults are PISM's. The law holds for ``n = 3``.
 
+![The viscosity against the strain rate, and the Arrhenius rate factor against temperature with the softening by water](../assets/schematics/rheology.svg)
+
 ## Basal sliding
 
 The friction law sets the drag coefficient ``\beta = \tau_b / |u_b|`` at the velocity points from the basal
@@ -66,6 +68,8 @@ A dry till carries ``N_0 10^{e_0 / C_c}``, a saturated one ``\delta P_o``. The d
 ``N_0 = 1000`` Pa, ``\delta = 0.02``, ``e_0 = 0.69``, ``C_c = 0.12`` and ``W_\mathrm{max} = 2`` m. The till
 water drains at ``C_d = 1`` mm per year and is capped at ``W_\mathrm{max}``; the drained and the excess water
 leave the model, as in the non-conserving till model of PISM.
+
+![Basal stress against sliding speed for the Weertman and regularized Coulomb laws, and the till effective pressure against the basal water](../assets/schematics/sliding.svg)
 
 The friction coefficient ``C`` is a `Field`, so it can vary in space and be inverted for; see the
 [friction inversion example](../literated/friction_inversion.md).

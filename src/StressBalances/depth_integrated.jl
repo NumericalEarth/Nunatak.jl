@@ -3,17 +3,20 @@ $(TYPEDEF)
 
 Depth-integrated stress balance. `shear = nothing` gives the shallow-shelf approximation (SSA);
 `shear = DIVAShear()` adds vertical shear through the column integral `F₂` (DIVA). `side_walls` sets the
-tangential velocity condition on `Bounded` walls, `FreeSlipWalls()` or `NoSlipWalls()`. Both share
+tangential velocity condition on `Bounded` walls, `FreeSlipWalls()` or `NoSlipWalls()`.
+`maximum_surface_slope` caps the driving stress at a face to that of this surface slope, for coarse grids
+where neighbouring cells can differ in surface height by kilometres; `nothing` applies no cap. Both share
 one velocity operator that takes the depth-integrated viscosity `η̄H` and the effective drag
 coefficient `β_eff = β / (1 + β F₂)`; SSA passes `F₂ = 0`.
 
-$(TYPEDFIELDS)
+- `shear`: vertical-shear component: `nothing` (SSA) or `DIVAShear()`
+- `side_walls`: tangential condition on `Bounded` walls: `FreeSlipWalls()` or `NoSlipWalls()`
+- `maximum_surface_slope`: largest surface slope in the driving stress, or `nothing`
 """
-struct DepthIntegrated{S, W}
-    "vertical-shear component: `nothing` (SSA) or `DIVAShear()`"
+struct DepthIntegrated{S, W, M}
     shear :: S
-    "tangential condition on `Bounded` walls: `FreeSlipWalls()` or `NoSlipWalls()`"
     side_walls :: W
+    maximum_surface_slope :: M
 end
 
 """
@@ -22,11 +25,12 @@ $(TYPEDSIGNATURES)
 ```jldoctest
 julia> using Nunatak
 
-julia> DepthIntegrated(side_walls = NoSlipWalls())
-DepthIntegrated{Nothing, NoSlipWalls}(nothing, NoSlipWalls())
+julia> DepthIntegrated(side_walls = NoSlipWalls(), maximum_surface_slope = 0.05)
+DepthIntegrated{Nothing, NoSlipWalls, Float64}(nothing, NoSlipWalls(), 0.05)
 ```
 """
-DepthIntegrated(; shear = nothing, side_walls = FreeSlipWalls()) = DepthIntegrated(shear, side_walls)
+DepthIntegrated(; shear = nothing, side_walls = FreeSlipWalls(), maximum_surface_slope = nothing) =
+    DepthIntegrated(shear, side_walls, maximum_surface_slope)
 
 """
 $(TYPEDEF)

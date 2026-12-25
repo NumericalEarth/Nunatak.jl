@@ -4,10 +4,9 @@ $(TYPEDEF)
 Calving law for a [`PartialCellFront`](@ref) that removes, in one step, all the ice of a marine front cell whose
 ice is thinner than `thickness`.
 
-$(TYPEDFIELDS)
+- `thickness`: thickness below which a front cell calves (m)
 """
 struct ThicknessThresholdCalving{FT}
-    "thickness below which a front cell calves (m)"
     thickness :: FT
 end
 
@@ -33,10 +32,9 @@ $(TYPEDEF)
 Eigencalving law (Levermann et al., 2012, The Cryosphere 6, 273–286): the front retreats at
 `c = K max(ε̇₁, 0) max(ε̇₂, 0)`, with `ε̇₁`, `ε̇₂` the principal horizontal strain rates.
 
-$(TYPEDFIELDS)
+- `coefficient`: proportionality constant `K` (m s)
 """
 struct EigenCalving{FT}
-    "proportionality constant `K` (m s)"
     coefficient :: FT
 end
 
@@ -64,12 +62,11 @@ Von Mises calving law (Morlighem et al., 2016, Geophys. Res. Lett. 43, 2659–26
 `ε̃² = (max(ε̇₁, 0)² + max(ε̇₂, 0)²) / 2`, and `σᵐᵃˣ` blended between its grounded and floating values by the
 grounded fraction.
 
-$(TYPEDFIELDS)
+- `stress_threshold`: stress threshold `σᵐᵃˣ` of grounded ice (Pa)
+- `floating_stress_threshold`: stress threshold `σᵐᵃˣ` of floating ice (Pa)
 """
 struct VonMisesCalving{FT}
-    "stress threshold `σᵐᵃˣ` of grounded ice (Pa)"
     stress_threshold :: FT
-    "stress threshold `σᵐᵃˣ` of floating ice (Pa)"
     floating_stress_threshold :: FT
 end
 
@@ -100,10 +97,9 @@ Calving law that sets the velocity of the front (CalvingMIP, Experiments 2 and 4
 `c = max(|u| - w, 0)`, with `|u|` the ice speed and `w` the prescribed front velocity, positive for advance. The front
 holds still for `w = 0`. Grounded ice does not calve.
 
-$(TYPEDFIELDS)
+- `front_velocity`: front velocity `w` (m s⁻¹), a number or a function of time
 """
 struct FrontVelocityCalving{W}
-    "front velocity `w` (m s⁻¹), a number or a function of time"
     front_velocity :: W
 end
 
@@ -132,10 +128,9 @@ $(TYPEDEF)
 Calving law that removes, in one step, all the ice of a marine front cell outside the region where `extent` is
 positive (CalvingMIP, Experiments 1, 3 and 4): the front cannot advance beyond `extent`.
 
-$(TYPEDFIELDS)
+- `extent`: region the ice may cover, positive inside, a `Field` at `(Center, Center, Nothing)`
 """
 struct MaximumExtentCalving{E}
-    "region the ice may cover, positive inside, a `Field` at `(Center, Center, Nothing)`"
     extent :: E
 end
 
@@ -261,3 +256,14 @@ end
 # Rate laws carry the retreat a front cell could not take to the ice behind it; removal laws do not.
 @inline residual_retreat(law, r) = r
 @inline residual_retreat(::Union{ThicknessThresholdCalving, MaximumExtentCalving}, r) = zero(r)
+
+calving_timescale(masking, model) = Inf
+calving_timescale(front::PartialCellFront, model) = rate_calving_timescale(front.calving, model)
+
+rate_calving_timescale(::Union{Nothing, ThicknessThresholdCalving, MaximumExtentCalving}, model) = Inf
+
+function rate_calving_timescale(law, model)
+    grid = model.grid
+    rate = KernelFunctionOperation{Center, Center, Center}(front_retreat_fraction, grid, law, one(grid), front_retreat_arguments(model)...)
+    return 1 / maximum(rate)
+end

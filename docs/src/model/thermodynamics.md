@@ -16,6 +16,8 @@ T = \begin{cases} T_r + E / c_i & E < E_{pm} \text{ (cold)} \\ T_{pm} & E \ge E_
 
 The temperature and water fraction set the rate factor when the rheology uses an [`ArrheniusRateFactor`](@ref).
 
+![Temperature and water fraction as functions of the enthalpy, with the cold and temperate ranges either side of the melting-point enthalpy](../assets/schematics/enthalpy_temperature.svg)
+
 ## Energy equation
 
 The enthalpy is advanced once per ice time step, after the velocity solve, with one implicit tridiagonal solve per
@@ -30,6 +32,9 @@ column. In finite-volume form on layer ``k``,
 - ``Q`` holds vertical advection and conduction ``-K \partial E / \partial z``. The volume flux makes a uniform
   ``E`` an exact solution. Harmonic face averages of ``K`` keep the flux consistent across the cold–temperate
   transition.
+- With `advection = nothing` the thickness is fixed, but the flow may not balance the accumulation. The surface
+  face then carries the accumulation ``-a`` alone, and each layer's mass imbalance ``r_k`` enters as
+  ``-\rho r_k E``, so a uniform ``E`` stays exact. The imbalance does not push cold surface ice into the column.
 - The strain heating ``\Phi = 4 \eta \dot\varepsilon_e^2`` uses the physical strain rate, without the flow-law
   regularization. Under DIVA it includes the vertical shear, whose column integral is ``\tau_b^2 F_2``. Under the
   shallow-ice approximation it is ``2 A \tau_e^{n+1}`` with ``\tau_e = \rho_i g H (1 - \zeta) |\nabla s|``.
@@ -48,6 +53,8 @@ since the last energy step.
   is conserved.
 - With `effective_pressure = TillEffectivePressure(grid)`, ``H_w`` drains slowly, is capped at the till's capacity,
   and sets the effective pressure of the friction law; see [Rheology and sliding](rheology_and_sliding.md).
+
+![The energy budget of one ice column: transport between layers, strain heating, a temperate base that drains water, and the heat sources at the bed](../assets/schematics/enthalpy_column.svg)
 
 Set the initial state with `set!(model; E)` or `set!(model; T)`, as a function of ``(x, y, \zeta)``, a number or a
 `Field`. Otherwise the enthalpy starts at the surface value. The

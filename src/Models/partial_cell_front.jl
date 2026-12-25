@@ -23,18 +23,18 @@ shared equally, to its neighbors with ice, and what they cannot take passes on i
 retreat left after the last pass is lost.
 The removed thickness accumulates in `calved_thickness`.
 
-$(TYPEDFIELDS)
+- `overflow`: volume `O` an overfilled front cell passes to each empty neighbor (m³), and scratch for the retreat
+  fraction
+- `residual`: retreat area (m²) that cells emptied by the retreat passed to them could not take
+- `calved_thickness`: thickness removed by calving, accumulated over the run (m)
+- `passes`: maximum number of overflow and retreat passes per time step
+- `calving`: calving law, or `nothing` for no calving
 """
 struct PartialCellFront{F, C}
-    "volume `O` an overfilled front cell passes to each empty neighbor (m³), and scratch for the retreat fraction"
     overflow :: F
-    "retreat area (m²) that cells emptied by the retreat passed to them could not take"
     residual :: F
-    "thickness removed by calving, accumulated over the run (m)"
     calved_thickness :: F
-    "maximum number of overflow and retreat passes per time step"
     passes :: Int
-    "calving law, or `nothing` for no calving"
     calving :: C
 end
 
@@ -75,11 +75,7 @@ Base.show(io::IO, front::PartialCellFront) = print(io, summary(front))
 
 initialize_front!(geometry, masking) = nothing
 
-"""
-$(TYPEDSIGNATURES)
-
-Flag every cell holding ice as full, with no partial cells; called by `set!` when the thickness is given.
-"""
+# Flag every cell holding ice as full, with no partial cells; called by `set!` when the thickness is given
 function initialize_front!(geometry, ::PartialCellFront)
     (; H, ice_mask, front_thickness) = geometry
     grid = H.grid
@@ -141,15 +137,15 @@ end
 # The bounds-preserving face flux, as in its `div_Uc`, evaluated one face at a time.
 @inline function full_cell_flux_x(i, j, k, grid, advection::BoundsPreservingWENO, u, H)
     θ = advection.bounds.limiter
-    Hᴸ = rescaled_reconstruction(_biased_interpolate_xᶠᵃᵃ(i, j, k, grid, advection, LeftBias, H), i-1, j, k, grid, θ, H)
-    Hᴿ = rescaled_reconstruction(_biased_interpolate_xᶠᵃᵃ(i, j, k, grid, advection, RightBias, H), i, j, k, grid, θ, H)
+    Hᴸ = rescaled_reconstruction(biased_interpolate_xᶠᶜᶜ(i, j, k, grid, advection, LeftBias, H), i-1, j, k, grid, θ, H)
+    Hᴿ = rescaled_reconstruction(biased_interpolate_xᶠᶜᶜ(i, j, k, grid, advection, RightBias, H), i, j, k, grid, θ, H)
     return Axᶠᶜᶜ(i, j, k, grid) * upwind_biased_product(@inbounds(u[i, j, k]), Hᴸ, Hᴿ)
 end
 
 @inline function full_cell_flux_y(i, j, k, grid, advection::BoundsPreservingWENO, v, H)
     θ = advection.bounds.limiter
-    Hᴸ = rescaled_reconstruction(_biased_interpolate_yᵃᶠᵃ(i, j, k, grid, advection, LeftBias, H), i, j-1, k, grid, θ, H)
-    Hᴿ = rescaled_reconstruction(_biased_interpolate_yᵃᶠᵃ(i, j, k, grid, advection, RightBias, H), i, j, k, grid, θ, H)
+    Hᴸ = rescaled_reconstruction(biased_interpolate_yᶜᶠᶜ(i, j, k, grid, advection, LeftBias, H), i, j-1, k, grid, θ, H)
+    Hᴿ = rescaled_reconstruction(biased_interpolate_yᶜᶠᶜ(i, j, k, grid, advection, RightBias, H), i, j, k, grid, θ, H)
     return Ayᶜᶠᶜ(i, j, k, grid) * upwind_biased_product(@inbounds(v[i, j, k]), Hᴸ, Hᴿ)
 end
 
@@ -159,14 +155,6 @@ end
 
 advance_front!(masking, model, Δt) = nothing
 
-"""
-$(TYPEDSIGNATURES)
-
-Empty the full cells that drained, update the ice thickness `Hʳ` of the front cells, fill the front cells that
-reached it and pass their excess volume to empty neighbors, up to `front.passes` times, let the marine front cells
-calve under `front.calving`, then apply the surface mass balance and melt over `Δt` to the partial cells and to the
-cells that filled or calved.
-"""
 function advance_front!(front::PartialCellFront, model, Δt)
     grid = model.grid
     arch = architecture(grid)
@@ -306,16 +294,20 @@ front_side_walls(stress_balance::DepthIntegrated) = stress_balance.side_walls
 calving_flow_law(rheology, grid) = (rheology.exponent, rheology.strain_rate_regularization)
 calving_flow_law(::Nothing, grid) = (convert(eltype(grid), 3), zero(grid))
 
+function front_retreat_arguments(model)
+    (; H, ice_mask, front_thickness, φ) = model.geometry
+    (; u, v) = model.velocities
+    n, ε̇₀ = calving_flow_law(model.rheology, model.grid)
+    walls = front_side_walls(model.stress_balance)
+    return (ice_mask, H, front_thickness, model.bed, u, v, model.auxiliary.η̄H, H, φ, walls, n, ε̇₀, model.clock.time)
+end
+
 function calve_front!(front, law, model, Δt)
     grid = model.grid
     arch = architecture(grid)
-    (; H, ice_mask, front_thickness, φ) = model.geometry
-    (; u, v) = model.velocities
-    n, ε̇₀ = calving_flow_law(model.rheology, grid)
+    (; H, ice_mask, front_thickness) = model.geometry
     f = front.overflow
-    walls = front_side_walls(model.stress_balance)
-    launch!(arch, grid, :xy, _compute_retreat_fraction!, f, grid, law, Δt, ice_mask, H, front_thickness, model.bed,
-            u, v, model.auxiliary.η̄H, H, φ, walls, n, ε̇₀, model.clock.time)
+    launch!(arch, grid, :xy, _compute_retreat_fraction!, f, grid, law, Δt, front_retreat_arguments(model)...)
     launch!(arch, grid, :xy, _retreat_front_cells!, H, front_thickness, ice_mask, front.calved_thickness, f, grid, law)
     r = front.residual
     for _ in 1:max(front.passes, 1)
@@ -350,9 +342,7 @@ end
     return ifelse(speed > 0, ℓᵘ, ℓᵛ)
 end
 
-@kernel function _compute_retreat_fraction!(f, grid, law, Δt, μ, H, Hʳ, b, u, v, args...)
-    i, j = @index(Global, NTuple)
-    k = 1
+@inline function front_retreat_fraction(i, j, k, grid, law, Δt, μ, H, Hʳ, b, u, v, args...)
     Δx = Δxᶜᶜᶜ(i, j, k, grid)
     Δy = Δyᶜᶜᶜ(i, j, k, grid)
     ℓʷ = ocean_face_length(i-1, j, k, grid, μ, H, b, Δy)
@@ -362,7 +352,12 @@ end
     ℓ = front_length(i, j, k, grid, ℓʷ, ℓᵉ, ℓˢ, ℓⁿ, μ, u, v)
     Hᶠ = front_ice_thickness(i, j, k, μ, H, Hʳ)
     front = (@inbounds(H[i, j, k]) > 0) & (ℓʷ + ℓᵉ + ℓˢ + ℓⁿ > 0)
-    @inbounds f[i, j, k] = ifelse(front, retreat_fraction(i, j, k, grid, law, Δt, ℓ, Hᶠ, μ, u, v, args...), zero(grid))
+    return ifelse(front, retreat_fraction(i, j, k, grid, law, Δt, ℓ, Hᶠ, μ, u, v, args...), zero(grid))
+end
+
+@kernel function _compute_retreat_fraction!(f, grid, args...)
+    i, j = @index(Global, NTuple)
+    @inbounds f[i, j, 1] = front_retreat_fraction(i, j, 1, grid, args...)
 end
 
 # Remove the fraction `g` of the cell's area; a calving cell keeps its ice thickness, so a full cell becomes partial.

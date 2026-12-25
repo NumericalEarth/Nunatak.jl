@@ -6,40 +6,39 @@ precomputed per element. Elements are stored counter-clockwise, and the node→e
 adjacency is a compressed sparse row (CSR) list so that kernels gather element
 contributions per node without atomics.
 
-$(TYPEDFIELDS)
+- `architecture`: architecture the arrays live on
+- `x`: x-coordinate of each node
+- `y`: y-coordinate of each node
+- `elements`: `3 × Nelements` node indices of each element, counter-clockwise
+- `area`: area of each element
+- `∂φ∂x`: `3 × Nelements` x-derivative of the three basis functions of each element
+- `∂φ∂y`: `3 × Nelements` y-derivative of the three basis functions of each element
+- `node_area`: lumped area of each node, one third of the area of its elements
+- `node_element_offsets`: `Nnodes + 1` offsets into `node_elements`
+- `node_elements`: elements around each node, in CSR order
+- `node_local_index`: local index (1 to 3) of the node in each of its elements, in CSR order
+- `constrained_u`: whether the x-velocity of each node is constrained
+- `constrained_v`: whether the y-velocity of each node is constrained
+- `front_segments`: `2 × Nfront` node pairs of the ice-front segments
+- `front_normals`: `2 × Nfront` outward unit normal of each front segment
+- `front_lengths`: length of each front segment
 """
 struct TriangleMesh{A, FT, V <: AbstractVector{FT}, M <: AbstractMatrix{FT}, I <: AbstractVector{Int}, J <: AbstractMatrix{Int}, B <: AbstractVector{Bool}}
-    "architecture the arrays live on"
     architecture :: A
-    "x-coordinate of each node"
     x :: V
-    "y-coordinate of each node"
     y :: V
-    "`3 × Nelements` node indices of each element, counter-clockwise"
     elements :: J
-    "area of each element"
     area :: V
-    "`3 × Nelements` x-derivative of the three basis functions of each element"
     ∂φ∂x :: M
-    "`3 × Nelements` y-derivative of the three basis functions of each element"
     ∂φ∂y :: M
-    "lumped area of each node, one third of the area of its elements"
     node_area :: V
-    "`Nnodes + 1` offsets into `node_elements`"
     node_element_offsets :: I
-    "elements around each node, in CSR order"
     node_elements :: I
-    "local index (1 to 3) of the node in each of its elements, in CSR order"
     node_local_index :: I
-    "whether the x-velocity of each node is constrained"
     constrained_u :: B
-    "whether the y-velocity of each node is constrained"
     constrained_v :: B
-    "`2 × Nfront` node pairs of the ice-front segments"
     front_segments :: J
-    "`2 × Nfront` outward unit normal of each front segment"
     front_normals :: M
-    "length of each front segment"
     front_lengths :: V
 end
 
@@ -213,11 +212,7 @@ Base.summary(mesh::TriangleMesh) =
 
 Base.show(io::IO, mesh::TriangleMesh) = print(io, summary(mesh))
 
-"""
-$(TYPEDSIGNATURES)
-
-Launch `kernel!` over `Nwork` linear indices of `mesh` on `arch` with `args` moved to the device.
-"""
+# Launch `kernel!` over `Nwork` linear indices of `mesh` on `arch` with `args` moved to the device
 function launch!(arch, mesh::TriangleMesh, Nwork::Int, kernel!, args...)
     Nwork > 0 || return nothing
     # a static workgroup and dynamic range keep the kernel type independent of Nwork, so the launch does not allocate

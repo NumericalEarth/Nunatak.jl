@@ -35,13 +35,6 @@ end
 
 @inline strain_rate_xy²(i, j, k, grid, u, v, walls, args...) = strain_rate_xy(i, j, k, grid, u, v, walls, args...)^2
 
-"""
-$(TYPEDSIGNATURES)
-
-Square of the membrane effective strain rate at cell centers,
-`ε̇ₑ² = ε̇ₓₓ² + ε̇ᵧᵧ² + ε̇ₓₓ ε̇ᵧᵧ + ε̇ₓᵧ²`, with `ε̇ₓᵧ²` averaged from the cell corners under the wall condition `walls`.
-Given the ice mask `μ` in `args`, ice-free velocities are zero and corners at an ice front carry no shear.
-"""
 @inline function effective_strain_rate²(i, j, k, grid, u, v, walls, args...)
     ε̇xx = strain_rate_xx(i, j, k, grid, u, args...)
     ε̇yy = strain_rate_yy(i, j, k, grid, v, args...)

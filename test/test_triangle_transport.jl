@@ -52,6 +52,21 @@ end
         @test maximum(abs, Ĝ[interior_nodes]) < 1e-12 * 500 * U / L
     end
 
+    @testset "Ice leaves through front segments" begin
+        right = findall((x .== L) .& (y .< L))
+        front = permutedims(hcat(right, right .+ (N + 1)))
+        fronted = split_square_mesh(N, L; arch, front_segments = front)
+        H, a, m, G = NodeField(fronted), NodeField(fronted), NodeField(fronted), NodeField(fronted)
+        velocities = VelocityVector(fronted)
+        set!(H, 500)
+        set!(velocities.u, U)
+        compute_thickness_tendency!(G, H, velocities, a, m)
+        @test sum(node_area .* on_architecture(CPU(), G.data)) ≈ -500 * U * L
+        set!(velocities.u, -U)
+        compute_thickness_tendency!(G, H, velocities, a, m)
+        @test sum(node_area .* on_architecture(CPU(), G.data)) ≈ 0 atol = 1e-12 * 500 * U * L
+    end
+
     @testset "A transported bump stays positive and converges at first order" begin
         coarse_error, coarse_minimum = transported_bump_error(32)
         fine_error, fine_minimum = transported_bump_error(64)

@@ -3,10 +3,9 @@ $(TYPEDEF)
 
 Diagonal (Jacobi) preconditioner: `z = r / diagonal`.
 
-$(TYPEDFIELDS)
+- `diagonal`: operator diagonal as a `VelocityVector`
 """
 struct JacobiPreconditioner{D}
-    "operator diagonal as a `VelocityVector`"
     diagonal :: D
 end
 
@@ -47,28 +46,27 @@ a `VelocityVector`. The operator follows the Oceananigans convention
 `linear_operation!(q, p, args...)`; `adjoint_operation!` defaults to `linear_operation!`
 because the Picard (SSA/DIVA) operator is self-adjoint.
 
-$(TYPEDFIELDS)
+- `linear_operation!`: forward operator `linear_operation!(q, p, args...)`
+- `adjoint_operation!`: adjoint operator `adjoint_operation!(q, p, args...)`
+- `iteration_control`: `Convergence` or `FixedIterations`
+- `preconditioner`: preconditioner, `nothing` or `JacobiPreconditioner`
+- `residual`: residual
+- `preconditioned_residual`: preconditioned residual
+- `search_direction`: search direction
+- `operator_product`: operator applied to the search direction
+- `dot_workspace`: workspace for elementwise products in dot products
+- `iteration`: iterations taken by the last solve
 """
 mutable struct VelocityConjugateGradientSolver{L, AL, C, P, W}
-    "forward operator `linear_operation!(q, p, args...)`"
     linear_operation! :: L
-    "adjoint operator `adjoint_operation!(q, p, args...)`"
     adjoint_operation! :: AL
-    "`Convergence` or `FixedIterations`"
     iteration_control :: C
-    "preconditioner, `nothing` or `JacobiPreconditioner`"
     preconditioner :: P
-    "residual"
     residual :: W
-    "preconditioned residual"
     preconditioned_residual :: W
-    "search direction"
     search_direction :: W
-    "operator applied to the search direction"
     operator_product :: W
-    "workspace for elementwise products in dot products"
     dot_workspace :: W
-    "iterations taken by the last solve"
     iteration :: Int
 end
 
@@ -154,6 +152,41 @@ julia> extrema(interior(λ.v))
 """
 adjoint_solve!(λ, solver::VelocityConjugateGradientSolver, b, args...) =
     conjugate_gradient!(λ, solver.adjoint_operation!, solver, b, args...)
+
+"""
+$(TYPEDSIGNATURES)
+
+Zero `x` on the rows where `operation!` is the identity, such as the wall and ice-free velocity points of
+`ssa_operator!`. These points are not unknowns of the solve, so a right-hand side there does not change the
+solution elsewhere, but it would enter the initial residual that sets the relative tolerance of the conjugate gradient.
+Without a method for `operation!`, `x` is left unchanged.
+
+```jldoctest
+julia> using Oceananigans, Nunatak
+
+julia> using Oceananigans.BoundaryConditions: fill_halo_regions!
+
+julia> using Nunatak: ssa_operator!, zero_identity_rows!
+
+julia> grid = RectilinearGrid(size = (4, 4), x = (0, 1), y = (0, 1), topology = (Periodic, Periodic, Flat));
+
+julia> η̄H = Field{Center, Center, Nothing}(grid);
+
+julia> set!(η̄H, (x, y) -> abs(x - 1/2) < 1/4 ? 0 : 1); fill_halo_regions!(η̄H);
+
+julia> x = fill!(VelocityVector(grid), 1);
+
+julia> zero_identity_rows!(x, ssa_operator!, η̄H);
+
+julia> interior(x.u)[:, 1, 1] # the face between the two ice-free cells is not an unknown
+4-element Vector{Float64}:
+ 1.0
+ 1.0
+ 0.0
+ 1.0
+```
+"""
+zero_identity_rows!(x, operation!, args...) = x
 
 function conjugate_gradient!(x, operation!, solver, b, args...)
     r = solver.residual

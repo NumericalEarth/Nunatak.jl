@@ -66,6 +66,33 @@ end
     @test all(βᵘ[10:16, :, 1] .== 0)
 end
 
+@testset "Driving stress capped at a maximum surface slope" begin
+    ρᵢ, ρw, g, H₀, S, Δ, Nx = 918, 1028, 9.81, 500, 0.01, 1e3, 8
+    grid = RectilinearGrid(arch; size = (Nx, 2), x = (0, Nx * Δ), y = (0, 2Δ), topology = (Bounded, Bounded, Flat))
+    H, s = CenterField(grid), CenterField(grid)
+    set!(H, H₀)
+    set!(s, (x, y) -> ifelse(x < 4e3, 1e3, 0) - 0.005 * x)
+    fill_halo_regions!((H, s))
+    τ⁰, τ = VelocityVector(grid), VelocityVector(grid)
+    compute_driving_stress!(τ⁰, H, s, ρᵢ, ρw, g)
+    compute_driving_stress!(τ, H, s, ρᵢ, ρw, g, nothing, nothing, S)
+    τ⁰, τ = Array(interior(τ⁰.u)), Array(interior(τ.u))
+    # Face 5 crosses the 1 km step; the others have the slope 0.005 < S.
+    @test τ[5, :, 1] ≈ fill(Δ^2 * ρᵢ * g * H₀ * S, 2)
+    @test τ⁰[5, 1, 1] > 100 * τ[5, 1, 1]
+    @test τ[[2:4; 6:Nx], :, 1] == τ⁰[[2:4; 6:Nx], :, 1]
+
+    # Grounded, grounding-line and floating faces of a model are all capped.
+    grid = RectilinearGrid(arch; size = (16, 4), halo = (4, 4), x = (0, 16e3), y = (0, 4e3), topology = (Bounded, Bounded, Flat))
+    model = IceSheetModel(grid; velocity_solver = StressBalanceSolver(grid), rheology = GlenFlowLaw(grid; rate_factor = 1e-24),
+                          friction = WeertmanFriction(grid; coefficient = 1e6), grounding = SubgridGroundedFraction(),
+                          bed = (x, y) -> -600 - 0.05 * x, stress_balance = DepthIntegrated(maximum_surface_slope = 1e-3))
+    set!(model; H = (x, y) -> 1000 - 0.02 * x)
+    (; ice_density, gravitational_acceleration) = model.constants
+    τᵘ = Array(interior(model.auxiliary.τᵘ, 2:16, 2, 1))
+    @test τᵘ ≈ [1e6 * ice_density * gravitational_acceleration * (1000 - 20 * (i - 1)) * 1e-3 for i in 2:16]
+end
+
 @testset "Driving stress split at the grounding line" begin
     ρᵢ, ρw, g = 918, 1028, 9.81
     Δ = 1e3

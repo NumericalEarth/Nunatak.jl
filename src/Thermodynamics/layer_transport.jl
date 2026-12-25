@@ -28,17 +28,39 @@ end
             y_enthalpy_flux(i, j+1, k, grid, vσ, H, E) - y_enthalpy_flux(i, j, k, grid, vσ, H, E)) / Azᶜᶜᶜ(i, j, 1, grid)
 end
 
+# Thickness change seen by the layer mass balance. With frozen geometry it is the change the sources and the flow
+# would cause, so the surface face carries the accumulation, W[Nσ+1] = -a, and not the flow's thickness imbalance.
+@inline function layer_thickness_tendency(i, j, grid, σgrid, ::Nothing, H, Hⁿ, uσ, vσ, a, m, φ, mᵍ, parameters, Δt)
+    Nσ = size(σgrid, 3)
+    ∇Q = zero(eltype(grid))
+    for k in 1:Nσ
+        ∇Q += layer_thickness(k, σgrid) * volume_flux_divergence(i, j, k, grid, uσ, vσ, Hⁿ)
+    end
+    return @inbounds a[i, j, 1] - basal_melt(i, j, m, φ) - grounded_melt(i, j, mᵍ) - ∇Q
+end
+
+@inline function layer_thickness_tendency(i, j, grid, σgrid, advection, H, Hⁿ, uσ, vσ, a, m, φ, mᵍ, parameters, Δt)
+    return (column_thickness(i, j, H, parameters) - column_thickness(i, j, Hⁿ, parameters)) / Δt
+end
+
 # Mass balance of layer k: Δζ ∂ₜH + Δζ ∇⋅(H u) + W[k+1] - W[k] = 0, with W[1] = -m - mᵍ. W is the upward volume flux
 # across the layer face relative to the moving σ surface, and is exact for the thickness change the column actually had.
 # The coupled grounded melt mᵍ is the one the thickness used since the last energy step; drainage leaves through the base.
-@kernel function _compute_layer_volume_fluxes!(W, grid, σgrid, H, Hⁿ, uσ, vσ, m, φ, mᵍ, parameters, Δt)
+@kernel function _compute_layer_volume_fluxes!(W, grid, σgrid, advection, H, Hⁿ, uσ, vσ, a, m, φ, mᵍ, parameters, Δt)
     i, j = @index(Global, NTuple)
     @inbounds begin
         Nσ = size(σgrid, 3)
-        ∂ₜH = (column_thickness(i, j, H, parameters) - column_thickness(i, j, Hⁿ, parameters)) / Δt
+        ∂ₜH = layer_thickness_tendency(i, j, grid, σgrid, advection, H, Hⁿ, uσ, vσ, a, m, φ, mᵍ, parameters, Δt)
         W[i, j, 1] = -basal_melt(i, j, m, φ) - grounded_melt(i, j, mᵍ)
         for k in 1:Nσ
             W[i, j, k+1] = W[i, j, k] - layer_thickness(k, σgrid) * (∂ₜH + volume_flux_divergence(i, j, k, grid, uσ, vσ, Hⁿ))
         end
     end
+end
+
+# What layer k gains beyond its mass balance; zero unless the geometry is frozen.
+@inline function layer_mass_residual(i, j, k, grid, σgrid, H, Hⁿ, W, uσ, vσ, parameters, Δt)
+    Δζ = layer_thickness(k, σgrid)
+    ∂ₜH = (column_thickness(i, j, H, parameters) - column_thickness(i, j, Hⁿ, parameters)) / Δt
+    return @inbounds Δζ * (∂ₜH + volume_flux_divergence(i, j, k, grid, uσ, vσ, Hⁿ)) + W[i, j, k+1] - W[i, j, k]
 end

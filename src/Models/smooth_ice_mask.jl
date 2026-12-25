@@ -6,12 +6,11 @@ as a cubic smoothstep, so it is continuously differentiable in `H`. The depth-in
 scaled by `μ`, so cells with `μ = 0` are ice free and add no stiffness to the stress balance; velocity
 points with ice-free cells on both sides are removed from the solve like walls and get zero driving stress.
 
-$(TYPEDFIELDS)
+- `minimum_thickness`: thickness at and below which a cell is ice free (m)
+- `transition_thickness`: thickness over which the mask rises from 0 to 1 (m)
 """
 struct SmoothIceMask{FT}
-    "thickness at and below which a cell is ice free (m)"
     minimum_thickness :: FT
-    "thickness over which the mask rises from 0 to 1 (m)"
     transition_thickness :: FT
 end
 
@@ -52,11 +51,7 @@ Base.summary(masking::SmoothIceMask) = string("SmoothIceMask(minimum_thickness =
     return t^2 * (3 - 2t)
 end
 
-"""
-$(TYPEDSIGNATURES)
-
-Compute the ice mask `μ` at cell centers from the thickness `H`.
-"""
+# Compute the ice mask `μ` at cell centers from the thickness `H`
 function compute_ice_mask!(μ, masking, H)
     grid = H.grid
     launch!(architecture(grid), grid, :xy, _compute_ice_mask!, μ, masking, H)

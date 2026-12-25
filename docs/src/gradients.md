@@ -30,8 +30,8 @@ _, J = autodiff(set_runtime_activity(ReverseWithPrimal), cost, Active, Duplicate
 ∂J_∂b = dmodel.bed                      # ... the bed
 ```
 
-The [friction inversion example](literated/friction_inversion.md) uses this with L-BFGS to recover a basal friction
-field from noisy surface velocities.
+The [inversion toolkit](inversions.md) wraps this pattern, and the [friction inversion example](literated/friction_inversion.md)
+uses it with L-BFGS to recover a basal friction field from noisy surface velocities.
 
 ## The velocity solve
 
@@ -46,6 +46,11 @@ The adjoint of the stress balance is not obtained by taping the solver's iterati
   `adjoint_iteration_control`, so the tape holds only the converged state.
 - **Picard with `FixedIterations(N)`.** The trip count is fixed, so the iterations are differentiated as
   straight-line code, which also suits Reactant.
+- **Picard with `FixedIterations(N)` and `adjoint_iteration_control = DampedRichardson()`.** Reactant does not apply
+  the rules above, so the Picard solution is held without derivatives and differentiable correction steps
+  ``x \leftarrow x + \omega M (b - A(x) x)`` follow, with ``M`` a few preconditioned Richardson iterations.
+  The derivative of the corrected solution converges to that of the converged solution at about
+  ``\max(|1 - \omega a|, |1 - \omega b|)`` per step, for ``M J`` with spectrum in ``[a, b]``.
 
 The diagram shows which parts of a gradient Enzyme differentiates directly and where the custom rules take over.
 
@@ -122,6 +127,8 @@ J = checkpointed_gradient!(dmodel, cost, model, Δt, Nt; checkpoint_interval = c
 - The reverse pass restores each checkpoint and differentiates its segment, so only one segment is taped at a time.
 - The gradient with respect to the initial state and the parameter fields accumulates in `dmodel`.
 - `model` is left at the final state.
+
+![A forward run stores checkpoints; each segment, last first, is rerun from its checkpoint under the tape and reversed](assets/schematics/checkpointed_gradient.svg)
 
 The test suite checks these gradients against finite differences, through converged Picard time steps and through
 energy steps. The [STREAMICE halfpipe adjoint benchmark](literated/halfpipe_streamice_adjoint.md) compares them with

@@ -11,23 +11,25 @@ every line and adds the absolute couplings that leave it to the diagonal, so eve
 V-cycle is symmetric positive definite, as conjugate gradients require. Lines resolve the strong `y` coupling of
 cells stretched in `x` by semi-coarsening. Wall, ice-free and open-boundary
 velocity points are excluded from the transfers. The coarse coefficients are rebuilt at the start of every
-conjugate-gradient solve, so the preconditioner follows the coefficients through Picard iterations.
+conjugate-gradient solve, so the preconditioner follows the coefficients through Picard iterations. On CUDA GPUs
+the V-cycle can be recorded once as a CUDA graph and replayed, which launches its hundreds of small kernels at once.
 
-$(TYPEDFIELDS)
+- `levels`: coarse levels, finest first, each a `NamedTuple` of grid, coefficients and work vectors
+- `residual`: residual workspace on the finest grid
+- `scratch`: line-solve workspace on the finest grid
+- `smoother`: smoother, `PointJacobi()` or `LineJacobi()`
+- `smoothing_sweeps`: smoothing sweeps before and after each coarse-grid correction
+- `coarsest_sweeps`: smoothing sweeps on the coarsest grid
+- `recording`: recorded V-cycles, or `nothing` to launch every kernel of every V-cycle
 """
-struct StressBalanceMultigridPreconditioner{L, W, T, S}
-    "coarse levels, finest first, each a `NamedTuple` of grid, coefficients and work vectors"
+struct StressBalanceMultigridPreconditioner{L, W, T, S, R}
     levels :: L
-    "residual workspace on the finest grid"
     residual :: W
-    "line-solve workspace on the finest grid"
     scratch :: T
-    "smoother, `PointJacobi()` or `LineJacobi()`"
     smoother :: S
-    "smoothing sweeps before and after each coarse-grid correction"
     smoothing_sweeps :: Int
-    "smoothing sweeps on the coarsest grid"
     coarsest_sweeps :: Int
+    recording :: R
 end
 
 """
@@ -40,7 +42,9 @@ grid is partitioned like `grid`; partitions must be equal. Where a rank's part c
 grid would be, the level is gathered onto every rank and coarsened further as on one rank (see `Agglomeration`), so the
 levels and the V-cycle are those of the serial preconditioner. A level of at most `agglomeration_size` cells in all is
 gathered too, since its halo exchanges cost more than solving it on every rank. `smoother` is `PointJacobi()` or `LineJacobi()`; use `LineJacobi()` on
-grids much longer in `x` than in `y`, such as flowlines.
+grids much longer in `x` than in `y`, such as flowlines. With `record_v_cycle = true` on a CUDA GPU, the first V-cycle
+on a given residual, solution and coefficients is recorded as a CUDA graph, and later ones replay it; distributed
+grids need `NCCLDistributed`, whose halo exchanges and reductions stay on the device.
 
 ```jldoctest
 julia> using Oceananigans, Nunatak
@@ -59,12 +63,16 @@ julia> map(level -> size(level.grid), StressBalanceMultigridPreconditioner(flowl
 ```
 """
 function StressBalanceMultigridPreconditioner(grid; smoother = PointJacobi(), smoothing_sweeps = 2, coarsest_sweeps = 20, minimum_coarse_size = 2,
-                                             agglomeration_size = 2^16)
+                                             agglomeration_size = 2^16, record_v_cycle = false)
     levels = coarse_levels(grid, minimum_coarse_size, agglomeration_size)
     isempty(levels) && @warn "$(size(grid)) grid cannot be halved; the multigrid preconditioner reduces to ℓ1-Jacobi sweeps"
     scratch = Field{Center, Center, Nothing}(grid)
-    return StressBalanceMultigridPreconditioner(levels, VelocityVector(grid), scratch, smoother, smoothing_sweeps, coarsest_sweeps)
+    recording = v_cycle_recording(architecture(grid), record_v_cycle)
+    return StressBalanceMultigridPreconditioner(levels, VelocityVector(grid), scratch, smoother, smoothing_sweeps, coarsest_sweeps, recording)
 end
+
+v_cycle_recording(arch, record_v_cycle) =
+    record_v_cycle ? throw(ArgumentError("recording the V-cycle needs a CUDA GPU and CUDA.jl loaded")) : nothing
 
 """
 $(TYPEDEF)
@@ -122,22 +130,21 @@ Last level of a distributed `StressBalanceMultigridPreconditioner`: every rank g
 the global grid and continues the V-cycle there with serial `levels`, then takes back its own part. The coarse
 problem is solved redundantly on every rank, so only the gathers communicate.
 
-$(TYPEDFIELDS)
+- `grid`: serial copy of the global grid of the level
+- `coefficients`: `η̄H`, `η̄Hᶠᶠ`, `βᵘ` and `βᵛ` on `grid`
+- `x`: correction on `grid`
+- `b`: right-hand side on `grid`
+- `q`: residual workspace on `grid`
+- `scratch`: line-solve workspace on `grid`
+- `levels`: serial coarse levels below `grid`
 """
 struct Agglomeration{G, C, V, S, L}
-    "serial copy of the global grid of the level"
     grid :: G
-    "`η̄H`, `η̄Hᶠᶠ`, `βᵘ` and `βᵛ` on `grid`"
     coefficients :: C
-    "correction on `grid`"
     x :: V
-    "right-hand side on `grid`"
     b :: V
-    "residual workspace on `grid`"
     q :: V
-    "line-solve workspace on `grid`"
     scratch :: S
-    "serial coarse levels below `grid`"
     levels :: L
 end
 
@@ -183,7 +190,12 @@ end
 
 function precondition!(z::VelocityVector, P::StressBalanceMultigridPreconditioner, r::VelocityVector, η̄H, η̄Hᶠᶠ, βᵘ, βᵛ, args...)
     walls = side_walls(args...)
-    v_cycle!(z, r, P.residual, P.scratch, (; η̄H, η̄Hᶠᶠ, βᵘ, βᵛ), P.levels, walls, P)
+    replay_v_cycle!(P.recording, z, r, (; η̄H, η̄Hᶠᶠ, βᵘ, βᵛ), walls, P)
+    return nothing
+end
+
+function replay_v_cycle!(::Nothing, z, r, coefficients, walls, P)
+    v_cycle!(z, r, P.residual, P.scratch, coefficients, P.levels, walls, P)
     return nothing
 end
 
@@ -219,11 +231,15 @@ function gather!(global_field, local_field)
     arch = architecture(grid)
     fill!(global_field, 0)
     launch!(arch, grid, size(local_field), _place_window!, global_field, local_field, window_offsets(grid)...)
-    sync_device!(arch)
+    synchronize_before_reduction!(arch, arch.communicator)
     all_reduce!(+, parent(global_field), arch)
     fill_halo_regions!(global_field)
     return nothing
 end
+
+# MPI reads device buffers outside the stream; NCCL reductions are ordered on it.
+synchronize_before_reduction!(arch, ::MPI.Comm) = sync_device!(arch)
+synchronize_before_reduction!(arch, communicator) = nothing
 
 function scatter!(local_field, global_field)
     grid = local_field.grid
@@ -398,9 +414,12 @@ end
 # Fine faces `2I - 1 + a`, `a ∈ -1:1`, restrict onto coarse face `I` with weights 1/2, 1, 1/2; fine centers
 # `2J - 1 + b`, `b ∈ -1:2`, onto coarse center `J` with weights 1/4, 3/4, 3/4, 1/4, folded at `Closed` and `Open` sides.
 # Across a `Connected` side the stencil reads the filled halo. An `Unchanged` direction transfers point to point.
-@inline restriction_offsets(::Face, ::Halved) = -1:1
-@inline restriction_offsets(::Center, ::Halved) = -1:2
-@inline restriction_offsets(ℓ, ::Unchanged) = 0:0
+@inline restriction_offsets(::Face, ::Halved) = (-1, 0, 1)
+@inline restriction_offsets(::Center, ::Halved) = (-1, 0, 1, 2)
+@inline restriction_offsets(ℓ, ::Unchanged) = (0,)
+
+@inline coarsening_offsets(::Halved) = (0, 1)
+@inline coarsening_offsets(::Unchanged) = (0,)
 
 @inline closed_left(::TwoSided{<:Union{Closed, Open}}) = true
 @inline closed_left(topology) = false
@@ -452,13 +471,16 @@ end
 @inline function restrict(I, J, k, ℓx, ℓy, cx, cy, coarse_grid, fine_grid, ϕ, args...)
     TX, TY, _ = topology(fine_grid)
     FT = eltype(fine_grid)
-    s = zero(FT)
-    for a in restriction_offsets(ℓx, cx), b in restriction_offsets(ℓy, cy)
+    # Sums over offset tuples unroll at compile time; Reactant cannot differentiate the loop form under `--check-bounds=yes`.
+    s = +(map(restriction_offsets(ℓx, cx)) do a
         i = restriction_index(I, a, fine_grid.Nx, TX(), ℓx, cx)
-        j = restriction_index(J, b, fine_grid.Ny, TY(), ℓy, cy)
-        w = restriction_weight(I, a, coarse_grid.Nx, TX(), ℓx, cx, FT) * restriction_weight(J, b, coarse_grid.Ny, TY(), ℓy, cy, FT)
-        s += w * ϕ(i, j, k, fine_grid, args...)
-    end
+        wx = restriction_weight(I, a, coarse_grid.Nx, TX(), ℓx, cx, FT)
+        return +(map(restriction_offsets(ℓy, cy)) do b
+            j = restriction_index(J, b, fine_grid.Ny, TY(), ℓy, cy)
+            w = wx * restriction_weight(J, b, coarse_grid.Ny, TY(), ℓy, cy, FT)
+            return w * ϕ(i, j, k, fine_grid, args...)
+        end...)
+    end...)
     return s
 end
 
@@ -473,16 +495,19 @@ end
 
 @inline area_weighted(i, j, k, grid, ϕ, ℓx, ℓy) = @inbounds Az(i, j, k, grid, ℓx, ℓy, Center()) * ϕ[i, j, k]
 
+@inline function area_weighted_sum(i, j, k, cx, cy, grid, ϕ)
+    Σ = +(map(coarsening_offsets(cx)) do a
+        return +(map(b -> area_weighted(i + a, j + b, k, grid, ϕ, Center(), Center()), coarsening_offsets(cy))...)
+    end...)
+    return Σ
+end
+
 @kernel function _coarsen_coefficients!(η̄H, βᵘ, βᵛ, fine_η̄H, fine_βᵘ, fine_βᵛ, cx, cy, grid, fine_grid)
     I, J, k = @index(Global, NTuple)
     fx, fy = coarsening_factor(cx), coarsening_factor(cy)
     i, j = fx * (I - 1) + 1, fy * (J - 1) + 1
     @inbounds begin
-        Σ = zero(grid)
-        for a in 0:fx-1, b in 0:fy-1
-            Σ += area_weighted(i + a, j + b, k, fine_grid, fine_η̄H, Center(), Center())
-        end
-        η̄H[I, J, k] = Σ / Azᶜᶜᶜ(I, J, k, grid)
+        η̄H[I, J, k] = area_weighted_sum(i, j, k, cx, cy, fine_grid, fine_η̄H) / Azᶜᶜᶜ(I, J, k, grid)
         βᵘ[I, J, k] = restrict(I, J, k, Face(), Center(), cx, cy, grid, fine_grid, area_weighted, fine_βᵘ, Face(), Center()) / Azᶠᶜᶜ(I, J, k, grid)
         βᵛ[I, J, k] = restrict(I, J, k, Center(), Face(), cx, cy, grid, fine_grid, area_weighted, fine_βᵛ, Center(), Face()) / Azᶜᶠᶜ(I, J, k, grid)
     end

@@ -4,50 +4,49 @@ $(TYPEDEF)
 Depth-integrated (SSA/DIVA) ice-sheet model on a horizontal Oceananigans grid with a
 fixed σ column for the vertical velocity structure.
 
-$(TYPEDFIELDS)
+- `architecture`: architecture
+- `grid`: horizontal grid (Flat in z)
+- `σgrid`: σ column grid
+- `clock`: clock
+- `constants`: `IceSheetConstants`
+- `stress_balance`: `DepthIntegrated` stress balance
+- `rheology`: rheology, e.g. `GlenFlowLaw`
+- `friction`: basal friction law
+- `grounding`: grounding-line treatment
+- `masking`: ice mask, e.g. `SmoothIceMask`
+- `thermodynamics`: `EnthalpyThermodynamics`, or `nothing`
+- `velocities`: velocities `(u, v, uᵇ, vᵇ, uσ, vσ)`
+- `geometry`: geometry `(H, s, φ, φᵘ, φᵛ, N, ice_mask, clipped_thickness)`
+- `bed`: bed elevation
+- `bed_deformation`: `BedDeformation` updating `bed` by glacial isostatic adjustment, or `nothing` for a fixed bed
+- `surface_mass_balance`: surface mass balance (m s⁻¹ ice equivalent)
+- `basal_melt_rate`: basal melt rate (m s⁻¹ ice equivalent, positive melts)
+- `auxiliary`: stress-balance diagnostics
+- `velocity_solver`: `StressBalanceSolver`, or `nothing` to keep the velocities fixed
+- `timestepper`: time stepper
+- `advection`: advection scheme for the ice thickness
 """
 struct IceSheetModel{TS, Arch, G, SG, C, PC, SB, R, F, GR, MK, TH, U, GE, B, BD, A, M, AU, VS, AD} <: AbstractModel{TS, Arch}
-    "architecture"
     architecture :: Arch
-    "horizontal grid (Flat in z)"
     grid :: G
-    "σ column grid"
     σgrid :: SG
-    "clock"
     clock :: C
-    "`IceSheetConstants`"
     constants :: PC
-    "`DepthIntegrated` stress balance"
     stress_balance :: SB
-    "rheology, e.g. `GlenFlowLaw`"
     rheology :: R
-    "basal friction law"
     friction :: F
-    "grounding-line treatment"
     grounding :: GR
-    "ice mask, e.g. `SmoothIceMask`"
     masking :: MK
-    "`EnthalpyThermodynamics`, or `nothing`"
     thermodynamics :: TH
-    "velocities `(u, v, uᵇ, vᵇ, uσ, vσ)`"
     velocities :: U
-    "geometry `(H, s, φ, φᵘ, φᵛ, N, ice_mask, clipped_thickness)`"
     geometry :: GE
-    "bed elevation"
     bed :: B
-    "`BedDeformation` updating `bed` by glacial isostatic adjustment, or `nothing` for a fixed bed"
     bed_deformation :: BD
-    "surface mass balance (m s⁻¹ ice equivalent)"
     surface_mass_balance :: A
-    "basal melt rate (m s⁻¹ ice equivalent, positive melts)"
     basal_melt_rate :: M
-    "stress-balance diagnostics"
     auxiliary :: AU
-    "`StressBalanceSolver`, or `nothing` to keep the velocities fixed"
     velocity_solver :: VS
-    "time stepper"
     timestepper :: TS
-    "advection scheme for the ice thickness"
     advection :: AD
 end
 
@@ -58,7 +57,8 @@ Build an `IceSheetModel` on the horizontal `grid` (z must be `Flat`). With a `rh
 velocities are solved by a `StressBalanceSolver` in `update_state!`; pass `velocity_solver = nothing`
 to keep them fixed. The thickness is transported by the depth-averaged velocity with `advection`,
 fifth-order WENO limited to `0 ≤ H ≤ 100 km` by default, which needs a horizontal halo of at least 4;
-`UpwindBiased(order = 1)` works with any halo. Cells thinner than `masking.minimum_thickness` are
+`UpwindBiased(order = 1)` works with any halo; `advection = nothing` keeps the thickness fixed, for example for a
+thermal spin-up on fixed geometry. Cells thinner than `masking.minimum_thickness` are
 ice free and drop out of the stress balance; see `SmoothIceMask`. `masking = PartialCellFront(grid)` instead
 advances calving fronts with partially filled cells.
 

@@ -4,21 +4,27 @@ $(TYPEDEF)
 Weertman sliding law `τ_b = C |u_b|^(m-1) u_b`, evaluated with the basal velocity `u_b`.
 The speed is regularized, `|u_b|² + u₀²`, so the drag coefficient stays finite at rest.
 
-$(TYPEDFIELDS)
+- `coefficient`: friction coefficient `C`, a `Field` at `(Center, Center, Nothing)`
+- `exponent`: sliding exponent `m`
+- `velocity_regularization`: speed regularization `u₀` (m s⁻¹)
+- `minimum_drag`: drag coefficient `β₀` (Pa s m⁻¹) added everywhere, floating ice included
 """
 struct WeertmanFriction{C, FT}
-    "friction coefficient `C`, a `Field` at `(Center, Center, Nothing)`"
     coefficient :: C
-    "sliding exponent `m`"
     exponent :: FT
-    "speed regularization `u₀` (m s⁻¹)"
     velocity_regularization :: FT
+    minimum_drag :: FT
 end
 
 """
 $(TYPEDSIGNATURES)
 
 Build a `WeertmanFriction` on `grid`; `coefficient` is required.
+
+On a staggered grid the ice front is free slip, so a floating cell or corner of a ragged front
+with open water on two sides can move without resistance and the stress balance is singular
+there. A small `minimum_drag` removes these modes; the forward solve tolerates them, but the
+adjoint solve does not converge without it.
 
 ```jldoctest
 julia> using Oceananigans, Nunatak
@@ -31,9 +37,10 @@ julia> friction.exponent
 0.3333333333333333
 ```
 """
-function WeertmanFriction(grid; coefficient, exponent = 1/3, velocity_regularization = 1e-8)
+function WeertmanFriction(grid; coefficient, exponent = 1/3, velocity_regularization = 1e-8, minimum_drag = 0)
     FT = eltype(grid)
-    return WeertmanFriction(parameter_field(grid, coefficient), convert(FT, exponent), convert(FT, velocity_regularization))
+    return WeertmanFriction(parameter_field(grid, coefficient), convert(FT, exponent), convert(FT, velocity_regularization),
+                            convert(FT, minimum_drag))
 end
 
 """
@@ -44,40 +51,44 @@ Regularized Coulomb sliding law (Schoof 2005, MISMIP+),
 Weertman `C |u_b|^m` for slow sliding and to Coulomb `α² N` for fast sliding. `N` is the
 effective pressure.
 
-$(TYPEDFIELDS)
+- `coefficient`: friction coefficient `C`, a `Field` at `(Center, Center, Nothing)`
+- `exponent`: sliding exponent `m`
+- `coulomb_coefficient`: Coulomb coefficient `α²`
+- `velocity_regularization`: speed regularization `u₀` (m s⁻¹)
+- `minimum_drag`: drag coefficient `β₀` (Pa s m⁻¹) added everywhere, floating ice included
 """
 struct RegularizedCoulombFriction{C, FT}
-    "friction coefficient `C`, a `Field` at `(Center, Center, Nothing)`"
     coefficient :: C
-    "sliding exponent `m`"
     exponent :: FT
-    "Coulomb coefficient `α²`"
     coulomb_coefficient :: FT
-    "speed regularization `u₀` (m s⁻¹)"
     velocity_regularization :: FT
+    minimum_drag :: FT
 end
 
 """
 $(TYPEDSIGNATURES)
 
 Build a `RegularizedCoulombFriction` on `grid`; `coefficient` and `coulomb_coefficient` are required.
+`minimum_drag` is as for [`WeertmanFriction`](@ref).
 """
-function RegularizedCoulombFriction(grid; coefficient, coulomb_coefficient, exponent = 1/3, velocity_regularization = 1e-8)
+function RegularizedCoulombFriction(grid; coefficient, coulomb_coefficient, exponent = 1/3, velocity_regularization = 1e-8,
+                                    minimum_drag = 0)
     FT = eltype(grid)
     return RegularizedCoulombFriction(parameter_field(grid, coefficient),
                                       convert(FT, exponent),
                                       convert(FT, coulomb_coefficient),
-                                      convert(FT, velocity_regularization))
+                                      convert(FT, velocity_regularization),
+                                      convert(FT, minimum_drag))
 end
 
 Base.summary(f::WeertmanFriction) = string("WeertmanFriction(exponent = ", f.exponent, ")")
 Base.summary(f::RegularizedCoulombFriction) = string("RegularizedCoulombFriction(exponent = ", f.exponent, ")")
 
 Adapt.adapt_structure(to, f::WeertmanFriction) =
-    WeertmanFriction(adapt(to, f.coefficient), f.exponent, f.velocity_regularization)
+    WeertmanFriction(adapt(to, f.coefficient), f.exponent, f.velocity_regularization, f.minimum_drag)
 
 Adapt.adapt_structure(to, f::RegularizedCoulombFriction) =
-    RegularizedCoulombFriction(adapt(to, f.coefficient), f.exponent, f.coulomb_coefficient, f.velocity_regularization)
+    RegularizedCoulombFriction(adapt(to, f.coefficient), f.exponent, f.coulomb_coefficient, f.velocity_regularization, f.minimum_drag)
 
 # Drag coefficient β = τ_b / |u_b| from the speed `U`, friction coefficient `C` and effective pressure `N`.
 @inline basal_drag(U, C, N, friction::WeertmanFriction) = C * U^(friction.exponent - 1)
@@ -144,7 +155,7 @@ compute_basal_drag!(βᵘ, βᵛ, ::Nothing, args...) = nothing
     U = sqrt(x_speed²(i, j, k, grid, u, v) + friction.velocity_regularization^2)
     Cᶠ = ℑxᶠᵃᵃ(i, j, k, grid, friction.coefficient)
     Nᶠ = effective_pressureᶠᶜᶜ(i, j, k, grid, N)
-    β = @inbounds φᵘ[i, j, k] * basal_drag(U, Cᶠ, Nᶠ, friction)
+    β = @inbounds φᵘ[i, j, k] * basal_drag(U, Cᶠ, Nᶠ, friction) + friction.minimum_drag
     wall = peripheral_node(i, j, k, grid, Face(), Center(), Center())
     @inbounds βᵘ[i, j, k] = ifelse(wall, zero(grid), β)
 end
@@ -154,7 +165,7 @@ end
     U = sqrt(y_speed²(i, j, k, grid, u, v) + friction.velocity_regularization^2)
     Cᶠ = ℑyᵃᶠᵃ(i, j, k, grid, friction.coefficient)
     Nᶠ = effective_pressureᶜᶠᶜ(i, j, k, grid, N)
-    β = @inbounds φᵛ[i, j, k] * basal_drag(U, Cᶠ, Nᶠ, friction)
+    β = @inbounds φᵛ[i, j, k] * basal_drag(U, Cᶠ, Nᶠ, friction) + friction.minimum_drag
     wall = peripheral_node(i, j, k, grid, Center(), Face(), Center())
     @inbounds βᵛ[i, j, k] = ifelse(wall, zero(grid), β)
 end

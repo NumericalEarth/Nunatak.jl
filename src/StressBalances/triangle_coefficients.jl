@@ -4,7 +4,6 @@ $(TYPEDSIGNATURES)
 Compute the depth-integrated Glen viscosity `η̄H` of each element of a `TriangleMesh` from the nodal velocities
 `u`, `v` and thickness `H`. The P1 strain rates are uniform in an element, `ε̇ₑ² = ε̇ₓₓ² + ε̇ᵧᵧ² + ε̇ₓₓ ε̇ᵧᵧ + ε̇ₓᵧ² + ε̇₀²`,
 and `η̄H = η(ε̇ₑ², Ā) H̄` with `Ā` and `H̄` the element means of the nodal rate factor and thickness.
-Constrained velocity components enter as zero.
 
 ```jldoctest
 julia> using Oceananigans, Nunatak
@@ -41,8 +40,8 @@ end
     ε̇xx = ε̇yy = ε̇xy = Ā = H̄ = zero(FT)
     @inbounds for i in 1:3
         m = mesh.elements[i, e]
-        uᵢ = ifelse(mesh.constrained_u[m], zero(FT), u.data[m])
-        vᵢ = ifelse(mesh.constrained_v[m], zero(FT), v.data[m])
+        uᵢ = u.data[m]
+        vᵢ = v.data[m]
         ε̇xx += mesh.∂φ∂x[i, e] * uᵢ
         ε̇yy += mesh.∂φ∂y[i, e] * vᵢ
         ε̇xy += (mesh.∂φ∂y[i, e] * uᵢ + mesh.∂φ∂x[i, e] * vᵢ) / 2
@@ -53,13 +52,6 @@ end
     @inbounds η̄H.data[e] = glen_viscosity(ε̇ₑ², Ā, n) * H̄
 end
 
-"""
-$(TYPEDSIGNATURES)
-
-Compute the nodal basal drag coefficient `β = φ βᶠ(|u|, C, N)` on a `TriangleMesh` from the nodal velocity `(u, v)`,
-grounded flag `φ` and effective pressure `N`, with `βᶠ` the drag of `friction`. The drag is lumped to the nodes, as on the C-grid;
-a consistent mass matrix would differ at second order in the element size. With `friction = nothing` `β` is left unchanged.
-"""
 function compute_nodal_basal_drag!(β, friction, u, v, φ, N)
     mesh = β.mesh
     launch!(architecture(mesh), mesh, length(β), _compute_nodal_basal_drag!, β, u, v, φ, N, friction)
@@ -72,16 +64,10 @@ compute_nodal_basal_drag!(β, ::Nothing, args...) = nothing
     n = @index(Global, Linear)
     @inbounds begin
         U = sqrt(u.data[n]^2 + v.data[n]^2 + friction.velocity_regularization^2)
-        β.data[n] = φ.data[n] * basal_drag(U, friction.coefficient.data[n], N.data[n], friction)
+        β.data[n] = φ.data[n] * basal_drag(U, friction.coefficient.data[n], N.data[n], friction) + friction.minimum_drag
     end
 end
 
-"""
-$(TYPEDSIGNATURES)
-
-Freeze the stress-balance coefficients on a `TriangleMesh` at the velocity `x`: element viscosity `η̄H` and nodal drag `β`.
-The argument list after `x` is the one `triangle_ssa_operator!` takes, so this is the `update_coefficients!` of `picard_solve!`.
-"""
 function update_triangle_stress_balance_coefficients!(x, η̄H, β, H, rheology, friction, φ, N)
     compute_element_viscosity!(η̄H, rheology, x.u, x.v, H)
     compute_nodal_basal_drag!(β, friction, x.u, x.v, φ, N)
@@ -184,54 +170,63 @@ end
     end
 end
 
-"""
-$(TYPEDSIGNATURES)
-
-Return the nodal geometry fields of a `TriangleMesh`: thickness `H`, surface `s`, bed `b`, grounded flag `φ` and effective
-pressure `N`, all zero.
-"""
 ice_sheet_geometry(mesh::TriangleMesh) =
     (; H = NodeField(mesh), s = NodeField(mesh), b = NodeField(mesh), φ = NodeField(mesh), N = NodeField(mesh))
 
-"""
-$(TYPEDSIGNATURES)
-
-Return the stress-balance work fields of a `TriangleMesh`: element viscosity `η̄H`, nodal drag `β` and driving stress `τ`.
-"""
 ice_sheet_auxiliary_fields(mesh::TriangleMesh) = (; η̄H = ElementField(mesh), β = NodeField(mesh), τ = VelocityVector(mesh))
 
-"""
-$(TYPEDSIGNATURES)
-
-Update the nodal surface `s = max(b + H, (1 - ρᵢ / ρw) H)`, grounded flag `φ`, one where `H + ρw b / ρᵢ > 0`, and effective
-pressure `N = max(ρᵢ g H + ρw g min(b, 0), 0)` of a `TriangleMesh` geometry from its thickness `H` and bed `b`.
-"""
-function update_geometry!(geometry, constants)
+function update_geometry!(geometry, constants, grounding = nothing)
     (; H, s, b, φ, N) = geometry
     mesh = H.mesh
     ρᵢ = constants.ice_density
     ρw = constants.ocean_density
     g = constants.gravitational_acceleration
-    launch!(architecture(mesh), mesh, length(H), _update_triangle_geometry!, s, φ, N, H, b, ρᵢ, ρw, g)
+    launch!(architecture(mesh), mesh, length(H), _update_triangle_geometry!, s, φ, N, H, b, ρᵢ, ρw, g, grounding, mesh)
     return nothing
 end
 
-@kernel function _update_triangle_geometry!(s, φ, N, H, b, ρᵢ, ρw, g)
+@kernel function _update_triangle_geometry!(s, φ, N, H, b, ρᵢ, ρw, g, grounding, mesh)
     n = @index(Global, Linear)
     @inbounds begin
         Hₙ = H.data[n]
         bₙ = b.data[n]
         s.data[n] = max(bₙ + Hₙ, (1 - ρᵢ / ρw) * Hₙ)
-        φ.data[n] = ifelse(Hₙ + ρw / ρᵢ * bₙ > 0, one(Hₙ), zero(Hₙ))
+        φ.data[n] = grounded_fraction(n, grounding, H, b, ρw / ρᵢ, mesh)
         N.data[n] = max(ρᵢ * g * Hₙ + ρw * g * min(bₙ, zero(bₙ)), zero(Hₙ))
     end
+end
+
+@inline flotation(n, H, b, ρw_ρᵢ) = @inbounds H.data[n] + ρw_ρᵢ * b.data[n]
+
+@inline function grounded_fraction(n, ::Nothing, H, b, ρw_ρᵢ, mesh)
+    f = flotation(n, H, b, ρw_ρᵢ)
+    return ifelse(f > 0, one(f), zero(f))
+end
+
+# Inside each element the dual cell of node n is two triangles (node, edge midpoint, centroid), each a sixth of the element.
+@inline function grounded_fraction(n, ::SubgridGroundedFraction{false}, H, b, ρw_ρᵢ, mesh)
+    fᵢ = flotation(n, H, b, ρw_ρᵢ)
+    φA = zero(fᵢ)
+    @inbounds for position in mesh.node_element_offsets[n]:mesh.node_element_offsets[n+1]-1
+        e = mesh.node_elements[position]
+        i = mesh.node_local_index[position]
+        fⱼ = flotation(mesh.elements[mod1(i + 1, 3), e], H, b, ρw_ρᵢ)
+        fₖ = flotation(mesh.elements[mod1(i + 2, 3), e], H, b, ρw_ρᵢ)
+        fᶜ = (fᵢ + fⱼ + fₖ) / 3
+        φᵉ = triangle_grounded_fraction(fᵢ, (fᵢ + fⱼ) / 2, fᶜ) + triangle_grounded_fraction(fᵢ, fᶜ, (fᵢ + fₖ) / 2)
+        φA += mesh.area[e] * φᵉ / 6
+    end
+    return @inbounds φA / mesh.node_area[n]
 end
 
 """
 $(TYPEDSIGNATURES)
 
 Solve the shallow-shelf stress balance on a `TriangleMesh` for the nodal velocity `x`, starting from its current value:
-update the `geometry` from `H` and `b`, compute the driving stress, then run the Picard iterations of `solver`.
+update the `geometry` from `H` and `b` with the `grounding` treatment of `update_geometry!`, compute the driving stress,
+then run the Picard iterations of `solver`.
+Constrained components of `x` are boundary data: they keep their value, so setting them before the solve prescribes
+the velocity there (zero by default).
 `geometry` and `auxiliary` come from `ice_sheet_geometry(mesh)` and `ice_sheet_auxiliary_fields(mesh)`; `friction` may be `nothing`.
 Returns `x`.
 
@@ -265,11 +260,15 @@ julia> round.(interior(velocity.u)[free] ./ x[free] .* 1e10; digits = 6) # unifo
  1.20454
 ```
 """
-function solve_stress_balance!(x, solver::StressBalanceSolver, geometry, auxiliary, rheology, friction, constants)
+function solve_stress_balance!(x, solver::StressBalanceSolver, geometry, auxiliary, rheology, friction, constants;
+                               grounding = nothing)
     (; H, s, φ, N) = geometry
     (; η̄H, β, τ) = auxiliary
-    update_geometry!(geometry, constants)
+    update_geometry!(geometry, constants, grounding)
     compute_driving_stress!(τ, H, s, constants.ice_density, constants.ocean_density, constants.gravitational_acceleration)
+    # The identity rows of constrained components keep the prescribed velocity.
+    τ.u.data .= ifelse.(H.mesh.constrained_u, x.u.data, τ.u.data)
+    τ.v.data .= ifelse.(H.mesh.constrained_v, x.v.data, τ.v.data)
     coefficients = (η̄H, β, H, rheology, friction, φ, N)
     solver.iteration = picard_solve!(x, solver.picard, solver.linear_solver, update_triangle_stress_balance_coefficients!, τ, coefficients...)
     return x
