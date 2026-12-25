@@ -106,6 +106,23 @@ mesh_volume(model) = sum(on_architecture(CPU(), model.grid.node_area) .* on_arch
         @test 0 < maximum(Δφ) < 0.1
         @test all(≥(-1e-12), Δφ)
 
+        # Floating nodes with a grounded part keep a positive effective pressure; the others match the nodal value.
+        # The grounding line at 0.53 L lies inside the dual cell of the floating nodes at L / 2.
+        H₂ = -r * b - γ * 0.53
+        φ₂ = grounded_fraction(SubgridGroundedFraction(), H₂)
+        geometry = ice_sheet_geometry(mesh)
+        set!(geometry.H, thickness(H₂))
+        set!(geometry.b, b)
+        update_geometry!(geometry, constants, SubgridGroundedFraction())
+        g = constants.gravitational_acceleration
+        Nⁿ = max.(constants.ice_density * g .* nodal(geometry.H) .+ constants.ocean_density * g * b, 0)
+        N = nodal(geometry.N)
+        partial = (Nⁿ .== 0) .& (φ₂ .> 0)
+        @test any(partial)
+        @test all(N[partial] .> 0)
+        @test all(N[partial] .≤ maximum(Nⁿ))
+        @test N[.!partial] ≈ Nⁿ[.!partial]
+
         # The melt acts on the floating part of each dual cell only.
         a, m = 2e-8, 5e-9
         model = IceSheetModel(mesh; bed = b, surface_mass_balance = a, basal_melt_rate = m,
