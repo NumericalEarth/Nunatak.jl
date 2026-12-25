@@ -5,12 +5,9 @@ using Oceananigans.Solvers: FFTW, plan_forward_transform, plan_backward_transfor
 $(TYPEDEF)
 
 Viscous mantle half-space of Bueler et al. (2007): a load at horizontal wavenumber `κ` relaxes on the
-time scale `2ηκ / (ρₘ g + D κ⁴)`, so long wavelengths adjust fastest.
-
-$(TYPEDFIELDS)
+time scale `2ηκ / (ρₘ g + D κ⁴)` with the mantle `viscosity` `η` (Pa s), so long wavelengths adjust fastest.
 """
 struct ViscousHalfSpace{FT}
-    "mantle viscosity `η` (Pa s)"
     viscosity :: FT
 end
 
@@ -32,12 +29,9 @@ ViscousHalfSpace(FT::DataType = Float64; viscosity = 1e21) = ViscousHalfSpace{FT
 $(TYPEDEF)
 
 Relaxed asthenosphere of the elastic-lithosphere relaxed-asthenosphere (ELRA) model: every wavenumber
-relaxes towards its equilibrium on the single `relaxation_time`.
-
-$(TYPEDFIELDS)
+relaxes towards its equilibrium on the single `relaxation_time` `τ` (s).
 """
 struct RelaxedAsthenosphere{FT}
-    "relaxation time `τ` (s)"
     relaxation_time :: FT
 end
 
@@ -73,28 +67,22 @@ mean on the lines farthest from the grid vanishes. Each mode relaxes exactly tow
 `σ̂ / (ρₘ g + D κ⁴)` over a time step with the load held fixed. On a distributed grid every rank gathers the
 load onto the global grid and solves the global problem, then takes its own part of the uplift.
 
-$(TYPEDFIELDS)
+The `mantle` is a `ViscousHalfSpace` or a `RelaxedAsthenosphere`, `flexural_rigidity` is `D` (N m) and
+`mantle_density` is `ρₘ` (kg m⁻³). `reference_bed` and `reference_thickness` hold the isostatic equilibrium state,
+`surface_load` is `σ` (Pa) on the grid and `global_surface_load` the same gathered onto the global grid. `uplift`
+lives on the padded periodic grid, with complex work arrays `spectra = (load, state)` and their in-place
+`transforms = (forward, backward)`.
 """
 struct BedDeformation{M, FT, R, L, U, A, P}
-    "`ViscousHalfSpace` or `RelaxedAsthenosphere`"
     mantle :: M
-    "flexural rigidity `D` of the lithosphere (N m)"
     flexural_rigidity :: FT
-    "mantle density `ρₘ` (kg m⁻³)"
     mantle_density :: FT
-    "bed elevation in isostatic equilibrium with `reference_thickness`"
     reference_bed :: R
-    "ice thickness of the reference state"
     reference_thickness :: R
-    "surface load `σ` (Pa) on the grid"
     surface_load :: R
-    "surface load gathered onto the global grid"
     global_surface_load :: L
-    "uplift on the padded periodic grid"
     uplift :: U
-    "complex work arrays `(load, state)` on the padded grid"
     spectra :: A
-    "in-place `(forward, backward)` Fourier transforms of the work arrays"
     transforms :: P
 end
 

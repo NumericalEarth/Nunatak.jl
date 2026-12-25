@@ -231,13 +231,15 @@ function gather!(global_field, local_field)
     arch = architecture(grid)
     fill!(global_field, 0)
     launch!(arch, grid, size(local_field), _place_window!, global_field, local_field, window_offsets(grid)...)
-    synchronize_before_reduction!(arch, arch.communicator)
+    synchronize_before_reduction!(arch)
     all_reduce!(+, parent(global_field), arch)
     fill_halo_regions!(global_field)
     return nothing
 end
 
 # MPI reads device buffers outside the stream; NCCL reductions are ordered on it.
+synchronize_before_reduction!(arch::Distributed) = synchronize_before_reduction!(arch, arch.communicator)
+synchronize_before_reduction!(arch) = nothing
 synchronize_before_reduction!(arch, ::MPI.Comm) = sync_device!(arch)
 synchronize_before_reduction!(arch, communicator) = nothing
 
