@@ -25,7 +25,8 @@ x_front(y) = 40e3 + 8e3 * sin(2π * y / (Ny * L / Nx))
 grounded_bed(x, y) = 100 - 3e-2 * x
 floating_bed(x, y) = -2000.0
 
-function build_sheet(arch; bed, masking = grid -> PartialCellFront(grid), preconditioner = grid -> StressBalanceDiagonalPreconditioner())
+function build_sheet(arch; bed, masking = grid -> PartialCellFront(grid), preconditioner = grid -> StressBalanceDiagonalPreconditioner(),
+                     bed_deformation = grid -> nothing)
     grid = RectilinearGrid(arch; size = (Nx, Ny), halo = (4, 4), x = (0, L), y = (0, Ny * L / Nx),
                            topology = (Bounded, Bounded, Flat))
     velocity_solver = StressBalanceSolver(grid; preconditioner = preconditioner(grid),
@@ -33,14 +34,23 @@ function build_sheet(arch; bed, masking = grid -> PartialCellFront(grid), precon
                                           picard_iteration_control = Convergence(; reltol = 1e-8, maxiter = 200))
     model = IceSheetModel(grid; velocity_solver, rheology = GlenFlowLaw(grid; rate_factor = 1e-24),
                           friction = WeertmanFriction(grid; coefficient = 1e6),
-                          grounding = SubgridGroundedFraction(), bed, masking = masking(grid))
+                          grounding = SubgridGroundedFraction(), bed, masking = masking(grid),
+                          bed_deformation = bed_deformation(grid))
     set!(model; H = (x, y) -> ifelse(x < x_front(y), H₀, 0), u = (x, y) -> 1e-9 * x)
+    unload!(model.bed_deformation)
     return model
 end
 
+# The ice is a load on an unloaded bed, so the bed deforms from the first step.
+unload!(::Nothing) = nothing
+unload!(bed_deformation) = set!(bed_deformation.reference_thickness, 0)
+
 cpu(f) = Array(interior(f, :, :, 1))
+uplift(::Nothing, model) = (;)
+uplift(bed_deformation, model) = (; uplift = cpu(model.bed) .- cpu(bed_deformation.reference_bed))
 snapshot(model) = (H = cpu(model.geometry.H), φ = cpu(model.geometry.φ),
-                   u = cpu(model.velocities.u), v = cpu(model.velocities.v))
+                   u = cpu(model.velocities.u), v = cpu(model.velocities.v),
+                   uplift(model.bed_deformation, model)...)
 
 function relative_error(serial, distributed, arch)
     ri, rj, _ = arch.local_index
@@ -62,13 +72,18 @@ calving_front(grid) = PartialCellFront(grid; calving = VonMisesCalving(grid; str
 multigrid(grid) = StressBalanceMultigridPreconditioner(grid; smoother = LineJacobi())
 partly_gathered_multigrid(grid) = StressBalanceMultigridPreconditioner(grid; smoother = LineJacobi(), agglomeration_size = 128)
 
+# A low viscosity relaxes the uplift over a few steps.
+glacial_isostasy(grid) = BedDeformation(grid; mantle = ViscousHalfSpace(; viscosity = 1e15))
+
 cases = ((name = "grounded slope", serial = (; bed = grounded_bed), distributed = (; bed = grounded_bed)),
          (name = "von Mises calving", serial = (; bed = grounded_bed, masking = calving_front),
                                       distributed = (; bed = grounded_bed, masking = calving_front)),
          (name = "multigrid", serial = (; bed = floating_bed, preconditioner = multigrid),
                               distributed = (; bed = floating_bed, preconditioner = multigrid)),
          (name = "multigrid gathered below 128 cells", serial = (; bed = floating_bed, preconditioner = partly_gathered_multigrid),
-                                                       distributed = (; bed = floating_bed, preconditioner = partly_gathered_multigrid)))
+                                                       distributed = (; bed = floating_bed, preconditioner = partly_gathered_multigrid)),
+         (name = "bed deformation", serial = (; bed = grounded_bed, bed_deformation = glacial_isostasy),
+                                    distributed = (; bed = grounded_bed, bed_deformation = glacial_isostasy)))
 
 @testset "$distributed matches serial on $child_architecture: $(case.name), $(join(ranks(partition), "×")) ranks" for distributed in distributed_architectures,
                                                                                                       partition in (Partition(2, 2), Partition(4, 1)), case in cases

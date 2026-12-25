@@ -8,6 +8,7 @@ export GlenFlowLaw, ArrheniusRateFactor
 export EnthalpyThermodynamics, TillEffectivePressure
 export WeertmanFriction, RegularizedCoulombFriction
 export SubgridGroundedFraction, IceSheetConstants, SmoothIceMask, PartialCellFront
+export BedDeformation, ViscousHalfSpace, RelaxedAsthenosphere
 export QuadraticBasalMelt, compute_basal_melt_rate!
 export ThicknessThresholdCalving, EigenCalving, VonMisesCalving, FrontVelocityCalving, MaximumExtentCalving
 export StressBalanceSolver, FinalStage
@@ -101,6 +102,7 @@ include("Thermodynamics/strain_heating.jl")
 include("Thermodynamics/column_energy_solve.jl")
 include("Models/ice_sheet_fields.jl")
 include("Models/checkpointed_gradient.jl")
+include("Models/bed_deformation.jl")
 include("Models/ice_sheet_model.jl")
 include("Models/ice_sheet_model_methods.jl")
 include("Models/ice_sheet_diagnostics.jl")
