@@ -83,4 +83,6 @@ GPU path through Reactant is not wired into the toolkit yet.
 `Optim.optimize(problem, method, options)` is provided when Optim.jl is loaded. Any other optimizer can call
 `cost_and_gradient!(g, problem, θ)` directly, starting from `control_vector(problem)`.
 
-The [friction inversion example](literated/friction_inversion.md) runs a complete twin experiment.
+The [friction inversion example](literated/friction_inversion.md) runs a complete twin experiment. The
+[Antarctic friction inversion](antarctic_inversion.md) applies the toolkit to BedMachine geometry and ITS_LIVE
+velocities.
