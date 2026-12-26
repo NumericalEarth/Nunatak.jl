@@ -18,6 +18,7 @@ fixed σ column for the vertical velocity structure.
 - `velocities`: velocities `(u, v, uᵇ, vᵇ, uσ, vσ)`
 - `geometry`: geometry `(H, s, φ, φᵘ, φᵛ, N, ice_mask, clipped_thickness)`
 - `bed`: bed elevation
+- `bed_deformation`: `BedDeformation` updating `bed` by glacial isostatic adjustment, or `nothing` for a fixed bed
 - `surface_mass_balance`: surface mass balance (m s⁻¹ ice equivalent)
 - `basal_melt_rate`: basal melt rate (m s⁻¹ ice equivalent, positive melts)
 - `auxiliary`: stress-balance diagnostics
@@ -25,7 +26,7 @@ fixed σ column for the vertical velocity structure.
 - `timestepper`: time stepper
 - `advection`: advection scheme for the ice thickness
 """
-struct IceSheetModel{TS, Arch, G, SG, C, PC, SB, R, F, GR, MK, TH, U, GE, B, A, M, AU, VS, AD} <: AbstractModel{TS, Arch}
+struct IceSheetModel{TS, Arch, G, SG, C, PC, SB, R, F, GR, MK, TH, U, GE, B, BD, A, M, AU, VS, AD} <: AbstractModel{TS, Arch}
     architecture :: Arch
     grid :: G
     σgrid :: SG
@@ -40,6 +41,7 @@ struct IceSheetModel{TS, Arch, G, SG, C, PC, SB, R, F, GR, MK, TH, U, GE, B, A, 
     velocities :: U
     geometry :: GE
     bed :: B
+    bed_deformation :: BD
     surface_mass_balance :: A
     basal_melt_rate :: M
     auxiliary :: AU
@@ -93,6 +95,7 @@ function IceSheetModel(grid;
                        masking = SmoothIceMask(grid),
                        thermodynamics = nothing,
                        bed = 0,
+                       bed_deformation = nothing,
                        surface_mass_balance = 0,
                        basal_melt_rate = 0,
                        velocity_solver = default_velocity_solver(grid, rheology, stress_balance),
@@ -118,7 +121,7 @@ function IceSheetModel(grid;
     advection = materialize_advection(advection, grid)
 
     model = IceSheetModel(architecture(grid), grid, σgrid, clock, constants, stress_balance, rheology, friction,
-                          grounding, masking, thermodynamics, velocities, geometry, bed, surface_mass_balance,
+                          grounding, masking, thermodynamics, velocities, geometry, bed, bed_deformation, surface_mass_balance,
                           basal_melt_rate, auxiliary, velocity_solver, timestepper, advection)
 
     update_thermal_diagnostics!(model, thermodynamics)

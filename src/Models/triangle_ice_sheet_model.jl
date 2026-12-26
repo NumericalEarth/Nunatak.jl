@@ -54,7 +54,7 @@ function IceSheetModel(mesh::TriangleMesh;
     timestepper = TimeStepper(timestepper, mesh, (; H = geometry.H))
 
     return IceSheetModel(architecture(mesh), mesh, nothing, clock, constants, DepthIntegrated(), rheology, friction,
-                         grounding, nothing, nothing, velocities, geometry, bed, surface_mass_balance, basal_melt_rate,
+                         grounding, nothing, nothing, velocities, geometry, bed, nothing, surface_mass_balance, basal_melt_rate,
                          ice_sheet_auxiliary_fields(mesh), velocity_solver, timestepper, nothing)
 end
 

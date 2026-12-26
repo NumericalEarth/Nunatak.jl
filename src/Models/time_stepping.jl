@@ -16,6 +16,7 @@ function advance_thickness!(model, advection, Δτ)
     launch!(architecture(grid), grid, :xy, _thickness_substep!, model.geometry.H, model.geometry.clipped_thickness,
             model.timestepper.Ψ⁻.H, G, Δτ, final_stage)
     final_stage && advance_front!(model.masking, model, Δτ)
+    final_stage && deform_bed!(model.bed_deformation, model, Δτ)
     return nothing
 end
 

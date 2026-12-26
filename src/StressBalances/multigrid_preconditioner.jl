@@ -231,13 +231,15 @@ function gather!(global_field, local_field)
     arch = architecture(grid)
     fill!(global_field, 0)
     launch!(arch, grid, size(local_field), _place_window!, global_field, local_field, window_offsets(grid)...)
-    synchronize_before_reduction!(arch, arch.communicator)
+    synchronize_before_reduction!(arch)
     all_reduce!(+, parent(global_field), arch)
     fill_halo_regions!(global_field)
     return nothing
 end
 
 # MPI reads device buffers outside the stream; NCCL reductions are ordered on it.
+synchronize_before_reduction!(arch::Distributed) = synchronize_before_reduction!(arch, arch.communicator)
+synchronize_before_reduction!(arch) = nothing
 synchronize_before_reduction!(arch, ::MPI.Comm) = sync_device!(arch)
 synchronize_before_reduction!(arch, communicator) = nothing
 
@@ -247,9 +249,12 @@ function scatter!(local_field, global_field)
     return nothing
 end
 
+window_offsets(grid) = window_offsets(grid, architecture(grid))
+window_offsets(grid, arch) = (0, 0)
+
 # Equal partitions, so a rank's first cell follows `local_index - 1` parts of its size.
-function window_offsets(grid)
-    ri, rj, _ = architecture(grid).local_index
+function window_offsets(grid, arch::Distributed)
+    ri, rj, _ = arch.local_index
     Nx, Ny, _ = size(grid)
     return (ri - 1) * Nx, (rj - 1) * Ny
 end
