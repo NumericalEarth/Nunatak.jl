@@ -192,8 +192,39 @@ end
         bₙ = b.data[n]
         s.data[n] = max(bₙ + Hₙ, (1 - ρᵢ / ρw) * Hₙ)
         φ.data[n] = grounded_fraction(n, grounding, H, b, ρw / ρᵢ, mesh)
-        N.data[n] = max(ρᵢ * g * Hₙ + ρw * g * min(bₙ, zero(bₙ)), zero(Hₙ))
+        N.data[n] = effective_pressure(n, grounding, H, b, ρᵢ, ρw, g, mesh)
     end
+end
+
+@inline unclamped_effective_pressure(n, H, b, ρᵢ, ρw, g) = @inbounds ρᵢ * g * H.data[n] + ρw * g * min(b.data[n], zero(b.data[n]))
+
+@inline effective_pressure(n, grounding, H, b, ρᵢ, ρw, g, mesh) = max(unclamped_effective_pressure(n, H, b, ρᵢ, ρw, g), zero(eltype(H.data)))
+
+# A floating node takes the mean effective pressure over the grounded part of its median-dual cell, so it keeps the drag scaled by φ.
+@inline function effective_pressure(n, ::SubgridGroundedFraction{false}, H, b, ρᵢ, ρw, g, mesh)
+    Nᵢ = unclamped_effective_pressure(n, H, b, ρᵢ, ρw, g)
+    ∫N = φA = zero(Nᵢ)
+    @inbounds for position in mesh.node_element_offsets[n]:mesh.node_element_offsets[n+1]-1
+        e = mesh.node_elements[position]
+        i = mesh.node_local_index[position]
+        Nⱼ = unclamped_effective_pressure(mesh.elements[mod1(i + 1, 3), e], H, b, ρᵢ, ρw, g)
+        Nₖ = unclamped_effective_pressure(mesh.elements[mod1(i + 2, 3), e], H, b, ρᵢ, ρw, g)
+        Nᶜ = (Nᵢ + Nⱼ + Nₖ) / 3
+        ∫N += mesh.area[e] * (triangle_positive_mean(Nᵢ, (Nᵢ + Nⱼ) / 2, Nᶜ) + triangle_positive_mean(Nᵢ, Nᶜ, (Nᵢ + Nₖ) / 2)) / 6
+        φA += mesh.area[e] * (triangle_grounded_fraction(Nᵢ, (Nᵢ + Nⱼ) / 2, Nᶜ) + triangle_grounded_fraction(Nᵢ, Nᶜ, (Nᵢ + Nₖ) / 2)) / 6
+    end
+    return ifelse(Nᵢ > 0, Nᵢ, ∫N / ifelse(φA > 0, φA, one(φA)))
+end
+
+# Mean of max(N, 0) over a triangle when N is linear between vertex values N₁, N₂, N₃.
+@inline function triangle_positive_mean(N₁, N₂, N₃)
+    a = min(N₁, N₂, N₃)
+    c = max(N₁, N₂, N₃)
+    b = N₁ + N₂ + N₃ - a - c
+    one_positive = c^3 / (3 * nonzero((c - a) * (c - b)))
+    one_negative = (a + b + c) / 3 - a^3 / (3 * nonzero((b - a) * (c - a)))
+    mean = ifelse(b > 0, one_negative, one_positive)
+    return ifelse(a >= 0, (a + b + c) / 3, ifelse(c <= 0, zero(a), mean))
 end
 
 @inline flotation(n, H, b, ρw_ρᵢ) = @inbounds H.data[n] + ρw_ρᵢ * b.data[n]
