@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 450" width="690" height="338" font-family="Helvetica, Arial, sans-serif" font-size="15">
+  <rect width="920" height="450" rx="8" fill="#ffffff"/>
+  <defs>
+    <marker id="gs-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#333333"/>
+    </marker>
+    <marker id="gs-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="3.5" markerHeight="3.5" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#c0392b"/>
+    </marker>
+    <marker id="gs-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="3.5" markerHeight="3.5" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2471a3"/>
+    </marker>
+  </defs>
+
+  <!-- left: horizontal C-grid -->
+  <text x="230" y="32" text-anchor="middle" font-weight="bold">Horizontal: Arakawa C-grid</text>
+  <rect x="80" y="80" width="300" height="300" fill="#e8f4fb"/>
+  <g stroke="#4d6e86" stroke-width="1.5">
+    <line x1="80" y1="80" x2="380" y2="80"/>
+    <line x1="80" y1="230" x2="380" y2="230"/>
+    <line x1="80" y1="380" x2="380" y2="380"/>
+    <line x1="80" y1="80" x2="80" y2="380"/>
+    <line x1="230" y1="80" x2="230" y2="380"/>
+    <line x1="380" y1="80" x2="380" y2="380"/>
+  </g>
+  <g fill="#2c6e2c">
+    <circle cx="155" cy="155" r="7"/><circle cx="305" cy="155" r="7"/>
+    <circle cx="155" cy="305" r="7"/><circle cx="305" cy="305" r="7"/>
+  </g>
+  <g stroke="#c0392b" stroke-width="3" marker-end="url(#gs-red)">
+    <line x1="68" y1="155" x2="94" y2="155"/><line x1="218" y1="155" x2="244" y2="155"/><line x1="368" y1="155" x2="394" y2="155"/>
+    <line x1="68" y1="305" x2="94" y2="305"/><line x1="218" y1="305" x2="244" y2="305"/><line x1="368" y1="305" x2="394" y2="305"/>
+  </g>
+  <g stroke="#2471a3" stroke-width="3" marker-end="url(#gs-blue)">
+    <line x1="155" y1="392" x2="155" y2="366"/><line x1="305" y1="392" x2="305" y2="366"/>
+    <line x1="155" y1="242" x2="155" y2="216"/><line x1="305" y1="242" x2="305" y2="216"/>
+    <line x1="155" y1="92" x2="155" y2="66"/><line x1="305" y1="92" x2="305" y2="66"/>
+  </g>
+  <g fill="#ffffff" stroke="#333333" stroke-width="2">
+    <rect x="74" y="74" width="12" height="12"/><rect x="224" y="74" width="12" height="12"/><rect x="374" y="74" width="12" height="12"/>
+    <rect x="74" y="224" width="12" height="12"/><rect x="224" y="224" width="12" height="12"/><rect x="374" y="224" width="12" height="12"/>
+    <rect x="74" y="374" width="12" height="12"/><rect x="224" y="374" width="12" height="12"/><rect x="374" y="374" width="12" height="12"/>
+  </g>
+  <text x="155" y="332" text-anchor="middle" font-size="13">(i, j)</text>
+
+  <circle cx="420" cy="110" r="7" fill="#2c6e2c"/>
+  <text x="434" y="106" font-size="13">centres: H, b, s,</text>
+  <text x="434" y="122" font-size="13">μ, φ, temperature</text>
+  <line x1="408" y1="160" x2="432" y2="160" stroke="#c0392b" stroke-width="3" marker-end="url(#gs-red)"/>
+  <text x="440" y="164" font-size="13">x-faces: u, φᵘ</text>
+  <line x1="420" y1="212" x2="420" y2="190" stroke="#2471a3" stroke-width="3" marker-end="url(#gs-blue)"/>
+  <text x="440" y="205" font-size="13">y-faces: v, φᵛ</text>
+  <rect x="414" y="240" width="12" height="12" fill="#ffffff" stroke="#333333" stroke-width="2"/>
+  <text x="440" y="251" font-size="13">corners: shear</text>
+  <text x="440" y="267" font-size="13">strain and stress</text>
+
+  <!-- right: sigma column -->
+  <text x="715" y="32" text-anchor="middle" font-weight="bold">Vertical: σ column (SigmaGrid)</text>
+  <polygon points="605,360 835,330 835,400 605,400" fill="#b89f84"/>
+  <polygon points="605,120 835,90 835,330 605,360" fill="#e8f4fb" stroke="#4d6e86" stroke-width="2"/>
+  <g stroke="#4d6e86" stroke-width="1">
+    <line x1="605" y1="357.6" x2="835" y2="327.6"/>
+    <line x1="605" y1="350.4" x2="835" y2="320.4"/>
+    <line x1="605" y1="338.4" x2="835" y2="308.4"/>
+    <line x1="605" y1="321.6" x2="835" y2="291.6"/>
+    <line x1="605" y1="300" x2="835" y2="270"/>
+    <line x1="605" y1="273.6" x2="835" y2="243.6"/>
+    <line x1="605" y1="242.4" x2="835" y2="212.4"/>
+    <line x1="605" y1="206.4" x2="835" y2="176.4"/>
+    <line x1="605" y1="165.6" x2="835" y2="135.6"/>
+  </g>
+  <line x1="590" y1="360" x2="590" y2="120" stroke="#333333" stroke-width="1" marker-start="url(#gs-arrow)" marker-end="url(#gs-arrow)"/>
+  <text x="581" y="244" text-anchor="end" font-size="13">H</text>
+  <text x="841" y="94" font-size="13">ζ = 1</text>
+  <text x="841" y="110" font-size="13">surface</text>
+  <text x="841" y="334" font-size="13">ζ = 0</text>
+  <text x="841" y="350" font-size="13">bed b</text>
+  <text x="720" y="80" text-anchor="middle" font-size="13">z = b + ζ H,   ζ = 1 − σ</text>
+  <text x="745" y="414" text-anchor="middle" font-size="13">faces ζₖ = (k / Nσ)^bed_refinement</text>
+  <text x="745" y="432" text-anchor="middle" font-size="13">(here Nσ = 10, bed_refinement = 2)</text>
+  <text x="505" y="370" font-size="13" fill="#4d6e86">thin layers</text>
+  <text x="505" y="386" font-size="13" fill="#4d6e86">near the bed</text>
+</svg>
