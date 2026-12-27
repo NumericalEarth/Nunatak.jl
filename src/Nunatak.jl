@@ -112,5 +112,6 @@ include("Models/velocity_misfit.jl")
 include("Models/time_stepping.jl")
 include("BasalMelts/quadratic_basal_melt.jl")
 include("Models/triangle_ice_sheet_model.jl")
+include("Thermodynamics/mesh_thermodynamics.jl")
 
 end # module Nunatak

@@ -36,12 +36,14 @@ set_thermal_state!(model, ::Nothing, ::Nothing, ::Nothing) = nothing
 function set_thermal_state!(model, thermodynamics, E, T)
     (; state, parameters) = thermodynamics
     σgrid = model.σgrid
-    set_if_given!(state.E, E)
-    set_enthalpy_from_temperature!(state.E, state.T, T, σgrid, model.geometry.H, parameters, model.constants)
+    set_if_given!(state.E, column_value(model.grid, E))
+    set_enthalpy_from_temperature!(state.E, state.T, column_value(model.grid, T), σgrid, model.geometry.H, parameters, model.constants)
     parent(state.Hⁿ) .= parent(model.geometry.H)
     update_thermal_diagnostics!(model, thermodynamics)
     return nothing
 end
+
+column_value(grid, value) = value
 
 set_enthalpy_from_temperature!(E, T, ::Nothing, σgrid, H, parameters, constants) = nothing
 

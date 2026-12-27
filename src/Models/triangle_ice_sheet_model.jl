@@ -14,7 +14,12 @@ With `grounding = SubgridGroundedFraction()` the nodal grounded fraction `φ` of
 part of each median-dual cell, which scales the basal drag by `φ` and the basal melt by `1 - φ`. With
 `grounding = nothing` `φ` is a 0/1 flotation flag and the melt acts everywhere.
 
-The σ column, thermodynamics, ice masks and calving of the grid model are not available on a mesh yet.
+With `thermodynamics = EnthalpyThermodynamics(mesh)` every node carries a σ column of `Nσ` layers, and the enthalpy
+is carried between the median-dual cells by the depth-averaged velocity and leaves through the front with the ice.
+`set!(model; T)` takes the temperature as a function of `(x, y, ζ)` on the nodes. With
+`GlenFlowLaw(mesh; rate_factor = ArrheniusRateFactor(mesh))` the rate factor follows the enthalpy of every layer, and
+the viscosity of the depth-averaged flow uses `(Σ Δζ Aₖ^(-1/n))^(-n)` on each node. The ice masks and calving of the grid model
+are not available on a mesh yet.
 
 ```jldoctest
 julia> using Oceananigans, Nunatak
@@ -35,6 +40,8 @@ julia> summary(model)
 ```
 """
 function IceSheetModel(mesh::TriangleMesh;
+                       Nσ = 10,
+                       bed_refinement = 2,
                        clock = Clock{Float64}(; time = 0, kernel_time_type = eltype(mesh)),
                        constants = IceSheetConstants(mesh),
                        rheology = nothing,
@@ -43,6 +50,7 @@ function IceSheetModel(mesh::TriangleMesh;
                        surface_mass_balance = 0,
                        basal_melt_rate = 0,
                        grounding = nothing,
+                       thermodynamics = nothing,
                        velocity_solver = default_velocity_solver(mesh, rheology, DepthIntegrated()),
                        timestepper = :SplitRungeKutta3)
 
@@ -52,15 +60,22 @@ function IceSheetModel(mesh::TriangleMesh;
     surface_mass_balance = parameter_field(mesh, surface_mass_balance)
     basal_melt_rate = parameter_field(mesh, basal_melt_rate)
     timestepper = TimeStepper(timestepper, mesh, (; H = geometry.H))
+    σgrid = SigmaGrid(mesh; Nσ, bed_refinement)
+    thermodynamics = materialize_thermodynamics(thermodynamics, mesh, σgrid, clock)
+    rheology = materialize_rheology(rheology, σgrid, thermodynamics)
 
-    return IceSheetModel(architecture(mesh), mesh, nothing, clock, constants, DepthIntegrated(), rheology, friction,
-                         grounding, nothing, nothing, velocities, geometry, bed, nothing, surface_mass_balance, basal_melt_rate,
-                         ice_sheet_auxiliary_fields(mesh), velocity_solver, timestepper, nothing)
+    model = IceSheetModel(architecture(mesh), mesh, σgrid, clock, constants, DepthIntegrated(), rheology, friction,
+                          grounding, nothing, thermodynamics, velocities, geometry, bed, nothing, surface_mass_balance,
+                          basal_melt_rate, ice_sheet_auxiliary_fields(mesh), velocity_solver, timestepper, nothing)
+
+    update_thermal_diagnostics!(model, thermodynamics)
+    return model
 end
 
 fields(model::TriangleIceSheetModel) = (; model.velocities..., model.geometry..., a = model.surface_mass_balance, m = model.basal_melt_rate)
 
-update_geometry_state!(model::TriangleIceSheetModel) = update_geometry!(model.geometry, model.constants, model.grounding)
+update_geometry_state!(model::TriangleIceSheetModel) =
+    update_geometry!(model.geometry, model.constants, model.grounding, effective_pressure_law(model.thermodynamics)...)
 
 function update_velocities!(model::TriangleIceSheetModel, solver::StressBalanceSolver)
     velocities = VelocityVector(model.velocities.u, model.velocities.v)
@@ -71,7 +86,7 @@ end
 
 function compute_thickness_tendency!(G, model::TriangleIceSheetModel)
     compute_thickness_tendency!(G, model.geometry.H, model.velocities, model.surface_mass_balance, model.basal_melt_rate,
-                                floating_melt_fraction(model.grounding, model.geometry))
+                                floating_melt_fraction(model.grounding, model.geometry), coupled_grounded_melt(model.thermodynamics))
     return nothing
 end
 

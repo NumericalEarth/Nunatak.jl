@@ -92,13 +92,22 @@ function set!(f::ElementField, value::Function)
     return f
 end
 
+# Node `n` is column `n` of the σ grid of a mesh, so the column kernels index node fields as `f[n, 1, 1]`.
+@inline Base.getindex(f::NodeField, i, j, k) = @inbounds f.data[i]
+@inline Base.setindex!(f::NodeField, value, i, j, k) = @inbounds f.data[i] = value
+
 fill_halo_regions!(::MeshField, args...; kwargs...) = nothing
+
+prognostic_state(f::MeshField) = on_architecture(CPU(), f.data)
+restore_prognostic_state!(f::MeshField, from) = (copyto!(f.data, from); return f)
+restore_prognostic_state!(::MeshField, ::Nothing) = nothing
 boundary_conditions(::MeshField) = nothing
 fill_halo_regions!(::NTuple{N, MeshField}, args...; kwargs...) where N = nothing
 
 parameter_field(mesh::TriangleMesh, value, LX = Center, LY = Center) = set!(NodeField(mesh), value)
 parameter_field(mesh::TriangleMesh, value::MeshField, LX = Center, LY = Center) = value
 parameter_field(mesh::TriangleMesh, ::Nothing, LX = Center, LY = Center) = nothing
+parameter_field(mesh::TriangleMesh, value::ArrheniusRateFactor, LX = Center, LY = Center) = value
 
 """
 $(TYPEDSIGNATURES)
