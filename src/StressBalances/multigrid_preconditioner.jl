@@ -175,13 +175,16 @@ function coarse_levels(grid, cx, cy, minimum_coarse_size, agglomeration_size)
 end
 
 function coarsened_grid(grid, cx, cy)
-    global_grid = on_architecture(CPU(), reconstruct_global_grid(grid))
+    global_grid = reconstruct_global_grid(grid)
     Nx, Ny, _ = size(global_grid)
     Hx, Hy, _ = halo_size(grid)
     TX, TY, _ = topology(global_grid)
     fx, fy = coarsening_factor(cx), coarsening_factor(cy)
-    x = [xnode(i, global_grid, Face()) for i in 1:fx:Nx+1]
-    y = [ynode(j, global_grid, Face()) for j in 1:fy:Ny+1]
+    # Copy coordinates rather than the grid: rebuilding a grid indexes device coordinates element-wise.
+    xᶠ = on_architecture(CPU(), global_grid.xᶠᵃᵃ)
+    yᶠ = on_architecture(CPU(), global_grid.yᵃᶠᵃ)
+    x = [xᶠ[i] for i in 1:fx:Nx+1]
+    y = [yᶠ[j] for j in 1:fy:Ny+1]
     coarse = RectilinearGrid(architecture(grid), eltype(grid); size = (Nx ÷ fx, Ny ÷ fy), halo = (Hx, Hy), x, y, topology = (TX, TY, Flat))
     size(coarse, 1) * fx == size(grid, 1) && size(coarse, 2) * fy == size(grid, 2) ||
         throw(ArgumentError("the coarse grid is not partitioned like $(size(grid)) grid; use equal partitions"))
