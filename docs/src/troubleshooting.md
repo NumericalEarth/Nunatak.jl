@@ -29,7 +29,8 @@ model = IceSheetModel(grid; velocity_solver, ...)
 
 On flowlines and other grids much longer in `x` than in `y`, use
 `StressBalanceMultigridPreconditioner(grid; smoother = LineJacobi())`. The multigrid preconditioner warns when the
-grid cannot be halved, and then reduces to Jacobi sweeps.
+grid cannot be halved, and then reduces to Jacobi sweeps. On a `TriangleMesh`, use
+`TriangleMultigridPreconditioner(mesh)`.
 
 In a time-dependent run the velocity changes little between steps, so a few Picard iterations per step are usually
 enough: `StressBalanceSolver(grid; picard_iteration_control = FixedIterations(3))`. `schedule = FinalStage()` solves

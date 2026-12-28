@@ -35,7 +35,9 @@ operator is integrated over its velocity cell, so the operator is symmetric posi
 - [`StressBalanceMultigridPreconditioner`](@ref): a geometric multigrid V-cycle. Each level halves the grid in
   `x`, `y` or both and rediscretizes the operator. The smoother is ℓ1-Jacobi on points ([`PointJacobi`](@ref), the
   default) or on lines in `y` ([`LineJacobi`](@ref)), so the V-cycle stays symmetric positive definite. On flowlines
-  and other grids much longer in `x` than in `y`, `LineJacobi()` needs far fewer iterations.
+  and other grids much longer in `x` than in `y`, `LineJacobi()` needs far fewer iterations;
+- [`TriangleMultigridPreconditioner`](@ref): an algebraic multigrid V-cycle for a `TriangleMesh`, by smoothed
+  aggregation of the mesh nodes.
 
 On a MISMIP+ ice stream with a grounding line and a calving front (`benchmarks/multigrid_scaling.jl`, one SSA solve
 from zero to a relative tolerance of ``10^{-8}``), the diagonal preconditioner needs twice the iterations each time

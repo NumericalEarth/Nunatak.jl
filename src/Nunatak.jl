@@ -13,7 +13,7 @@ export QuadraticBasalMelt, compute_basal_melt_rate!
 export ThicknessThresholdCalving, EigenCalving, VonMisesCalving, FrontVelocityCalving, MaximumExtentCalving
 export StressBalanceSolver, FinalStage
 export VelocityVector, VelocityConjugateGradientSolver, JacobiPreconditioner, StressBalanceDiagonalPreconditioner,
-       StressBalanceMultigridPreconditioner, PointJacobi, LineJacobi
+       StressBalanceMultigridPreconditioner, PointJacobi, LineJacobi, TriangleMultigridPreconditioner
 export Convergence, FixedIterations, DampedRichardson, PicardIteration
 export solve!, adjoint_solve!, precondition!, picard_solve!
 export checkpointed_gradient!, stress_balance_gradient!, stress_balance_gradient_workspace
@@ -25,7 +25,7 @@ using Adapt
 using DocStringExtensions
 using EnzymeCore: EnzymeCore
 using KernelAbstractions: @kernel, @index
-using LinearAlgebra: LinearAlgebra
+using LinearAlgebra: LinearAlgebra, Diagonal, Symmetric, UniformScaling, cholesky!, diag, diagind, norm
 
 using Oceananigans
 using Oceananigans: AbstractModel
@@ -52,6 +52,7 @@ using Oceananigans.Operators: δxᶠᶜᶜ, δyᶠᶜᶜ, δxᶜᶠᶜ, δyᶜ�
 using Oceananigans.TimeSteppers: TimeStepper, Clock, SplitRungeKuttaTimeStepper
 using Oceananigans.Utils: prettysummary, sync_device!
 using ReactantCore: @trace
+using SparseArrays: SparseMatrixCSC, sparse, findnz, nzrange, rowvals, dropzeros!
 
 import Oceananigans.Advection: cell_advection_timescale
 import Oceananigans.Diagnostics: cell_diffusion_timescale
@@ -91,6 +92,7 @@ include("Solvers/picard.jl")
 include("StressBalances/stress_balance_solver.jl")
 include("StressBalances/triangle_ssa_operator.jl")
 include("StressBalances/triangle_coefficients.jl")
+include("StressBalances/triangle_multigrid_preconditioner.jl")
 include("StressBalances/shallow_ice.jl")
 include("Models/smooth_ice_mask.jl")
 include("Models/partial_cell_front.jl")

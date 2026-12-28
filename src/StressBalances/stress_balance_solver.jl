@@ -20,7 +20,8 @@ end
 $(TYPEDSIGNATURES)
 
 Build a `StressBalanceSolver` on `grid` with the Jacobi preconditioner `StressBalanceDiagonalPreconditioner`;
-`preconditioner = StressBalanceMultigridPreconditioner(grid)` takes far fewer iterations on large grids.
+`preconditioner = StressBalanceMultigridPreconditioner(grid)`, or `TriangleMultigridPreconditioner(mesh)` on a
+`TriangleMesh`, takes far fewer iterations on large grids.
 The velocities are solved in `update_state!` at iterations where `schedule(model)` is true and held fixed
 otherwise; `set!` always solves. An `IterationInterval` solves at every stage of its iterations, and
 `FinalStage` only at the last.
