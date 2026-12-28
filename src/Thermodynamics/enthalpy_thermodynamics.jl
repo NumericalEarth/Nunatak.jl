@@ -140,17 +140,17 @@ function materialize_thermodynamics(thermodynamics::EnthalpyThermodynamics, grid
     right_hand_side = CenterField(σgrid)
     column_solver = BatchedTridiagonalSolver(σgrid; lower_diagonal, diagonal, upper_diagonal)
 
-    Hw = Field{Center, Center, Nothing}(grid)
-    mᵍ = Field{Center, Center, Nothing}(grid)
-    rᵇ = Field{Center, Center, Nothing}(grid)
-    sᵇ = Field{Center, Center, Nothing}(grid)
-    Dᵇ = Field{Center, Center, Nothing}(grid)
-    qᵍ = Field{Center, Center, Nothing}(grid)
-    Hⁿ = Field{Center, Center, Nothing}(grid)
+    Hw = surface_field(grid)
+    mᵍ = surface_field(grid)
+    rᵇ = surface_field(grid)
+    sᵇ = surface_field(grid)
+    Dᵇ = surface_field(grid)
+    qᵍ = surface_field(grid)
+    Hⁿ = surface_field(grid)
     W = ZFaceField(σgrid)
     Φ = CenterField(σgrid)
 
-    state = (; E, T, ω, Hw, mᵍ, rᵇ, sᵇ, Dᵇ, qᵍ, Hⁿ, W, Φ, right_hand_side, column_solver)
+    state = merge((; E, T, ω, Hw, mᵍ, rᵇ, sᵇ, Dᵇ, qᵍ, Hⁿ, W, Φ, right_hand_side, column_solver), transport_fields(grid))
 
     (; parameters, geothermal_flux, surface_temperature, ocean_temperature, schedule, grounded_melt_coupling, effective_pressure) = thermodynamics
     materialized = EnthalpyThermodynamics(parameters, geothermal_flux, surface_temperature, ocean_temperature,
@@ -161,6 +161,9 @@ function materialize_thermodynamics(thermodynamics::EnthalpyThermodynamics, grid
 end
 
 materialize_thermodynamics(::Nothing, grid, σgrid, clock) = nothing
+
+surface_field(grid) = Field{Center, Center, Nothing}(grid)
+transport_fields(grid) = NamedTuple()
 
 @kernel function _set_surface_enthalpy!(E, Tₛ, parameters)
     i, j, k = @index(Global, NTuple)

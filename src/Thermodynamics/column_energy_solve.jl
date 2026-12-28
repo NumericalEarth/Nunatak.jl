@@ -10,6 +10,11 @@ function maybe_step_thermodynamics!(model, thermodynamics::EnthalpyThermodynamic
     return nothing
 end
 
+basal_drag(model) = basal_drag(model.stress_balance, model.auxiliary)
+transport_grid(model, thermodynamics) = model.grid
+layer_velocities(model) = (model.velocities.uσ, model.velocities.vσ)
+basal_velocities(model) = (model.velocities.uᵇ, model.velocities.vᵇ)
+
 basal_drag(::SSA, auxiliary) = (auxiliary.βᵘ, auxiliary.βᵛ)
 basal_drag(::DIVA, auxiliary) = (auxiliary.βᵇᵘ, auxiliary.βᵇᵛ)
 basal_drag(::ShallowIce, auxiliary) = (auxiliary.βᵘ, auxiliary.βᵛ)
@@ -17,7 +22,7 @@ basal_drag(::ShallowIce, auxiliary) = (auxiliary.βᵘ, auxiliary.βᵛ)
 # Compute the strain heating from the current velocities, then advance the enthalpy by `Δt`
 function step_thermodynamics!(model, thermodynamics, Δt)
     (; uᵇ, vᵇ, uσ, vσ) = model.velocities
-    fill_halo_regions!((basal_drag(model.stress_balance, model.auxiliary)..., uᵇ, vᵇ))
+    fill_halo_regions!((basal_drag(model)..., uᵇ, vᵇ))
     fill_halo_regions!((uσ, vσ))
     compute_strain_heating!(thermodynamics.state.Φ, model, model.stress_balance)
     advance_enthalpy!(model, thermodynamics, Δt)
@@ -29,23 +34,25 @@ function advance_enthalpy!(model, thermodynamics, Δt)
     (; parameters, geothermal_flux, surface_temperature, ocean_temperature) = thermodynamics
     (; E, Hw, mᵍ, rᵇ, sᵇ, Dᵇ, qᵍ, Hⁿ, W, Φ, right_hand_side, column_solver) = thermodynamics.state
     (; H) = model.geometry
-    (; uᵇ, vᵇ, uσ, vσ) = model.velocities
+    uᵇ, vᵇ = basal_velocities(model)
+    uσ, vσ = layer_velocities(model)
     φ = floating_melt_fraction(model.grounding, model.geometry)
-    βᵘ, βᵛ = basal_drag(model.stress_balance, model.auxiliary)
+    βᵘ, βᵛ = basal_drag(model)
     arch = architecture(grid)
+    columns = transport_grid(model, thermodynamics)
 
     fill_halo_regions!(E)
 
-    launch!(arch, grid, :xy, _compute_layer_volume_fluxes!, W, grid, σgrid, model.advection, H, Hⁿ, uσ, vσ,
+    launch!(arch, σgrid, :xy, _compute_layer_volume_fluxes!, W, columns, σgrid, model.advection, H, Hⁿ, uσ, vσ,
             model.surface_mass_balance, model.basal_melt_rate, φ, coupled_grounded_melt(thermodynamics), parameters, Δt)
-    launch!(arch, grid, :xy, _compute_basal_state!, rᵇ, sᵇ, Dᵇ, qᵍ, σgrid, E, H, Hw, φ, geothermal_flux, βᵘ, βᵛ, uᵇ, vᵇ, parameters, constants)
+    launch!(arch, σgrid, :xy, _compute_basal_state!, rᵇ, sᵇ, Dᵇ, qᵍ, σgrid, E, H, Hw, φ, geothermal_flux, βᵘ, βᵛ, uᵇ, vᵇ, parameters, constants)
 
     launch!(arch, σgrid, :xyz, _compute_column_system!, column_solver.a, column_solver.b, column_solver.c, right_hand_side,
-            grid, σgrid, E, H, Hⁿ, W, Φ, uσ, vσ, φ, rᵇ, sᵇ, Dᵇ, qᵍ, surface_temperature, ocean_temperature, parameters, constants, Δt)
+            columns, σgrid, E, H, Hⁿ, W, Φ, uσ, vσ, φ, rᵇ, sᵇ, Dᵇ, qᵍ, surface_temperature, ocean_temperature, parameters, constants, Δt)
 
     Oceananigans.Solvers.solve!(E, column_solver, right_hand_side)
 
-    launch!(arch, grid, :xy, _update_basal_water!, Hw, mᵍ, E, σgrid, H, φ, rᵇ, sᵇ, Dᵇ, qᵍ, thermodynamics.effective_pressure, parameters, constants, Δt)
+    launch!(arch, σgrid, :xy, _update_basal_water!, Hw, mᵍ, E, σgrid, H, φ, rᵇ, sᵇ, Dᵇ, qᵍ, thermodynamics.effective_pressure, parameters, constants, Δt)
 
     update_thermal_diagnostics!(model, thermodynamics)
     parent(Hⁿ) .= parent(H)

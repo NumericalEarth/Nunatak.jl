@@ -30,14 +30,48 @@ function compute_element_viscosity!(η̄H, rheology::GlenFlowLaw, u, v, H)
     mesh = H.mesh
     n = rheology.exponent
     ε̇₀ = rheology.strain_rate_regularization
-    launch!(architecture(mesh), mesh, length(η̄H), _compute_element_viscosity!, η̄H, u, v, H, rheology.rate_factor, n, ε̇₀, mesh)
+    launch!(architecture(mesh), mesh, length(η̄H), _compute_element_viscosity!, η̄H, u, v, H, nodal_rate_factor(rheology.rate_factor), n, ε̇₀, mesh)
     return nothing
+end
+
+# A rate factor on the σ columns of a mesh acts through `(Σ Δζ Aₖ^(-1/n))^(-n)`, which gives the depth-averaged viscosity.
+struct LayeredRateFactor{A, G}
+    layers :: A
+    σgrid :: G
+end
+
+Adapt.adapt_structure(to, A::LayeredRateFactor) = LayeredRateFactor(adapt(to, A.layers), adapt(to, A.σgrid))
+
+nodal_rate_factor(A) = A
+nodal_rate_factor(A::ArrheniusRateFactor) = LayeredRateFactor(A.field, A.field.grid)
+
+@inline node_rate_factor(m, A, n) = @inbounds A.data[m]
+
+@inline function node_rate_factor(m, A::LayeredRateFactor, n)
+    B = zero(n)
+    for k in 1:A.σgrid.Nz
+        B += layer_thickness(k, A.σgrid) * @inbounds(A.layers[m, 1, k])^(-1 / n)
+    end
+    return B^(-n)
 end
 
 @kernel function _compute_element_viscosity!(η̄H, u, v, H, A, n, ε̇₀, mesh)
     e = @index(Global, Linear)
     FT = eltype(mesh.area)
-    ε̇xx = ε̇yy = ε̇xy = Ā = H̄ = zero(FT)
+    Ā = H̄ = zero(FT)
+    @inbounds for i in 1:3
+        m = mesh.elements[i, e]
+        Ā += node_rate_factor(m, A, n) / 3
+        H̄ += H.data[m] / 3
+    end
+    ε̇ₑ² = element_strain_rate_squared(e, u, v, mesh) + ε̇₀^2
+    @inbounds η̄H.data[e] = glen_viscosity(ε̇ₑ², Ā, n) * H̄
+end
+
+# ε̇xx² + ε̇yy² + ε̇xx ε̇yy + ε̇xy² of the P1 velocities on element `e`.
+@inline function element_strain_rate_squared(e, u, v, mesh)
+    FT = eltype(mesh.area)
+    ε̇xx = ε̇yy = ε̇xy = zero(FT)
     @inbounds for i in 1:3
         m = mesh.elements[i, e]
         uᵢ = u.data[m]
@@ -45,11 +79,8 @@ end
         ε̇xx += mesh.∂φ∂x[i, e] * uᵢ
         ε̇yy += mesh.∂φ∂y[i, e] * vᵢ
         ε̇xy += (mesh.∂φ∂y[i, e] * uᵢ + mesh.∂φ∂x[i, e] * vᵢ) / 2
-        Ā += A.data[m] / 3
-        H̄ += H.data[m] / 3
     end
-    ε̇ₑ² = ε̇xx^2 + ε̇yy^2 + ε̇xx * ε̇yy + ε̇xy^2 + ε̇₀^2
-    @inbounds η̄H.data[e] = glen_viscosity(ε̇ₑ², Ā, n) * H̄
+    return ε̇xx^2 + ε̇yy^2 + ε̇xx * ε̇yy + ε̇xy^2
 end
 
 function compute_nodal_basal_drag!(β, friction, u, v, φ, N)
@@ -175,24 +206,25 @@ ice_sheet_geometry(mesh::TriangleMesh) =
 
 ice_sheet_auxiliary_fields(mesh::TriangleMesh) = (; η̄H = ElementField(mesh), β = NodeField(mesh), τ = VelocityVector(mesh))
 
-function update_geometry!(geometry, constants, grounding = nothing)
+function update_geometry!(geometry, constants, grounding = nothing, law = nothing, Hw = nothing)
     (; H, s, b, φ, N) = geometry
     mesh = H.mesh
     ρᵢ = constants.ice_density
     ρw = constants.ocean_density
     g = constants.gravitational_acceleration
-    launch!(architecture(mesh), mesh, length(H), _update_triangle_geometry!, s, φ, N, H, b, ρᵢ, ρw, g, grounding, mesh)
+    launch!(architecture(mesh), mesh, length(H), _update_triangle_geometry!, s, φ, N, H, b, ρᵢ, ρw, g, grounding, law, Hw, mesh)
     return nothing
 end
 
-@kernel function _update_triangle_geometry!(s, φ, N, H, b, ρᵢ, ρw, g, grounding, mesh)
+@kernel function _update_triangle_geometry!(s, φ, N, H, b, ρᵢ, ρw, g, grounding, law, Hw, mesh)
     n = @index(Global, Linear)
     @inbounds begin
         Hₙ = H.data[n]
         bₙ = b.data[n]
         s.data[n] = max(bₙ + Hₙ, (1 - ρᵢ / ρw) * Hₙ)
         φ.data[n] = grounded_fraction(n, grounding, H, b, ρw / ρᵢ, mesh)
-        N.data[n] = effective_pressure(n, grounding, H, b, ρᵢ, ρw, g, mesh)
+        Nᵒ = effective_pressure(n, grounding, H, b, ρᵢ, ρw, g, mesh)
+        N.data[n] = effective_pressure(n, 1, ρᵢ * g * Hₙ, Nᵒ, Hw, law)
     end
 end
 

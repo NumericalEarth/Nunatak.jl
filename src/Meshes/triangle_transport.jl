@@ -1,7 +1,7 @@
 """
 $(TYPEDSIGNATURES)
 
-Store in `G` the thickness tendency `-∇⋅(H u) + a - m` on the nodes of a `TriangleMesh`, with first-order
+Store in `G` the thickness tendency `-∇⋅(H u) + a - m - mᵍ` on the nodes of a `TriangleMesh`, with first-order
 upwind fluxes through the median-dual cells. The cell of node `i` holds a third of the area of each element
 around it (`mesh.node_area`); inside an element its boundary towards node `j` runs from the midpoint of the edge
 `ij` to the centroid, with outward normal times length `Aₑ (∇φⱼ - ∇φᵢ) / 3`. The flux through that segment is the
@@ -11,7 +11,7 @@ through `mesh.front_segments`, each node of a segment carrying the upwind outflo
 edges on the boundary of the mesh carry no flux.
 
 `a` and `m` are `NodeField`s of the surface mass balance and the basal melt rate. With a nodal grounded fraction `φ`
-the melt acts on the floating part only, `(1 - φ) m`.
+the melt acts on the floating part only, `(1 - φ) m`. `mᵍ` is the grounded melt of the thermodynamics, or `nothing`.
 
 ```jldoctest
 julia> using Oceananigans, Nunatak
@@ -32,10 +32,10 @@ julia> interior(compute_thickness_tendency!(G, H, velocities, a, m)) # ice flowi
  -3.0
 ```
 """
-function compute_thickness_tendency!(G::NodeField, H::NodeField, velocities, a::NodeField, m::NodeField, φ = nothing)
+function compute_thickness_tendency!(G::NodeField, H::NodeField, velocities, a::NodeField, m::NodeField, φ = nothing, mᵍ = nothing)
     mesh = H.mesh
     arch = architecture(mesh)
-    launch!(arch, mesh, length(mesh.x), _compute_triangle_thickness_tendency!, G, H, velocities.u, velocities.v, a, m, φ, mesh)
+    launch!(arch, mesh, length(mesh.x), _compute_triangle_thickness_tendency!, G, H, velocities.u, velocities.v, a, m, φ, mᵍ, mesh)
     launch!(arch, mesh, min(1, size(mesh.front_segments, 2)), _add_front_outflow!, G, H, velocities.u, velocities.v, -1, mesh)
     return G
 end
@@ -72,9 +72,9 @@ end
     return F
 end
 
-@kernel function _compute_triangle_thickness_tendency!(G, H, u, v, a, m, φ, mesh)
+@kernel function _compute_triangle_thickness_tendency!(G, H, u, v, a, m, φ, mᵍ, mesh)
     n = @index(Global, Linear)
-    @inbounds G.data[n] = - dual_cell_outflow(n, H, u, v, mesh) / mesh.node_area[n] + a.data[n] - nodal_melt(n, m, φ)
+    @inbounds G.data[n] = - dual_cell_outflow(n, H, u, v, mesh) / mesh.node_area[n] + a.data[n] - nodal_melt(n, m, φ) - grounded_melt(n, 1, mᵍ)
 end
 
 # Neighbouring front segments share nodes, so one work item adds all of them.
