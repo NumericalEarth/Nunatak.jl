@@ -58,6 +58,23 @@ the grid size.
 
 The `schedule` of the solver (default `IterationInterval(1)`) can skip velocity solves between time steps.
 
+### Solver tolerance in time-dependent runs
+
+Each linear solve starts from the previous velocity and stops relative to its own initial residual, so a loose
+tolerance goes far in a time-dependent run. The table compares 100 years of the MISMIP+ Ice1r retreat at 1 km with
+multigrid, `FixedIterations(2)` Picard iterations and steps of a quarter year, on one CPU thread. The mesh nodes are
+numbered along `x`, which speeds up the solve:
+
+| Linear `reltol`, `schedule` | Grid: time (s), largest grounding-line shift, ice loss | Triangle mesh: time (s), largest grounding-line shift, ice loss |
+|---|---|---|
+| ``10^{-8}``, every stage | 480, reference | 528, reference |
+| ``10^{-2}``, every stage | 222, 1.4 m, +0.002 % | 246, 0.06 m, below 0.001 % |
+| ``10^{-2}``, `FinalStage()` | 78, 990 m, +1.35 % | 90, 927 m, +1.33 % |
+
+Shifts and changes in the loss of volume above flotation are relative to the first row. `FinalStage()` solves once
+per Runge–Kutta step instead of once per stage. This couples velocity and thickness to first order in time only, and
+here moves the grounding line by nearly one cell; it suits spin-ups better than retreat experiments.
+
 ## Thickness transport and time stepping
 
 The thickness is advanced with a split Runge–Kutta scheme (`timestepper = :SplitRungeKutta3` by default). Each
