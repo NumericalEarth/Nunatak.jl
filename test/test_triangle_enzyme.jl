@@ -26,12 +26,15 @@ end
     u_obs = [1e-6 * x / L for x in mesh.x]
     x = VelocityVector(mesh)
 
-    dfriction = Enzyme.make_zero(friction)
-    autodiff(set_runtime_activity(Reverse), triangle_velocity_cost, Active,
-             Duplicated(x, Enzyme.make_zero(x)), Const(solver), Duplicated(geometry, Enzyme.make_zero(geometry)),
-             Duplicated(auxiliary, Enzyme.make_zero(auxiliary)), Const(rheology), Duplicated(friction, dfriction),
-             Const(constants), Const(u_obs))
-    gradient = copy(interior(dfriction.coefficient))
+    function friction_gradient(solver)
+        dfriction = Enzyme.make_zero(friction)
+        autodiff(set_runtime_activity(Reverse), triangle_velocity_cost, Active,
+                 Duplicated(x, Enzyme.make_zero(x)), Const(solver), Duplicated(geometry, Enzyme.make_zero(geometry)),
+                 Duplicated(auxiliary, Enzyme.make_zero(auxiliary)), Const(rheology), Duplicated(friction, dfriction),
+                 Const(constants), Const(u_obs))
+        return copy(interior(dfriction.coefficient))
+    end
+    gradient = friction_gradient(solver)
 
     C = interior(friction.coefficient)
     for n in findall(.!mesh.constrained_u)
@@ -45,4 +48,10 @@ end
         @test gradient[n] ≈ (J⁺ - J⁻) / 2δ rtol = 1e-5
     end
     @test any(!iszero, gradient)
+
+    multigrid_solver = StressBalanceSolver(mesh; linear_iteration_control = Convergence(; reltol = 1e-12, maxiter = 1000),
+                                           picard_iteration_control = FixedIterations(4),
+                                           preconditioner = TriangleMultigridPreconditioner(mesh; coarsest_size = 20))
+    @test !isempty(multigrid_solver.linear_solver.preconditioner.levels)
+    @test friction_gradient(multigrid_solver) ≈ gradient rtol = 1e-8
 end

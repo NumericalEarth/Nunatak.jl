@@ -39,14 +39,18 @@ so it needs no atomic operations. Constrained rows are the identity, and the rig
 the solve starts from at constrained nodes, zero unless it is set. The residual therefore vanishes at constrained
 nodes and so do the search directions of the conjugate-gradient solve, which works on the free nodes only, where
 the operator is symmetric. Prescribed velocities at constrained nodes enter the free rows through the first
-residual. The existing conjugate-gradient solver, Jacobi preconditioner and Picard iteration are reused unchanged.
+residual. The existing conjugate-gradient solver, diagonal preconditioner and Picard iteration are reused.
 In gradients the constrained velocities are boundary data, not unknowns.
 
 ## Solving
 
 `solve_stress_balance!(velocity, solver, geometry, auxiliary, rheology, friction, constants)` updates the
 flotation surface and grounded fraction, computes the driving stress and runs the Picard iteration;
-`StressBalanceSolver(mesh)` selects the triangle operator. The example
+`StressBalanceSolver(mesh)` selects the triangle operator. With the default diagonal preconditioner the
+conjugate-gradient iterations grow as the mesh is refined;
+`StressBalanceSolver(mesh; preconditioner = TriangleMultigridPreconditioner(mesh))` keeps them nearly constant.
+[`TriangleMultigridPreconditioner`](@ref) is an algebraic multigrid by smoothed aggregation, which needs no hierarchy
+of meshes: it groups neighbouring nodes into the unknowns of the next level. The example
 [An ice shelf in a bay on a triangle mesh](../literated/triangle_ice_shelf.md) walks through a complete solve,
 and the [validation page](../validation.md) compares the velocities with DJUICE on the same meshes.
 
