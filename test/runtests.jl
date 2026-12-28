@@ -75,7 +75,10 @@ include("toy_problems.jl")
         end
     end
 
-    if run_group("reactant") && arch isa CPU
-        include("test_reactant.jl")
+    if (run_group("reactant") || run_group("reactant_large")) && arch isa CPU
+        include("reactant_test_shelf.jl")
+        run_group("reactant") && include("test_reactant.jl")
+        # Needs about 46 GB of memory, more than a standard GitHub runner has, so CI does not run this group.
+        run_group("reactant_large") && include("test_reactant_large.jl")
     end
 end
