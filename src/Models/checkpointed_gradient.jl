@@ -56,6 +56,11 @@ julia> length(stress_balance_gradient_workspace(model).iterates)
 function stress_balance_gradient_workspace(model)
     grid = model.grid
     Npicard = model.velocity_solver.picard.iteration_control.iterations
-    iterates = Tuple(VelocityVector(grid) for _ in 1:Npicard+1)
-    return (; iterates, x̄ = VelocityVector(grid), x̄ₖ = VelocityVector(grid), λ = VelocityVector(grid))
+    iterates = Tuple(velocity_iterate(model.velocities) for _ in 1:Npicard+1)
+    return (; iterates, x̄ = VelocityVector(grid), x̄ₖ = velocity_iterate(model.velocities), λ = VelocityVector(grid))
 end
+
+# `VelocityVector(grid)` has zero velocity on `Open` sides; iterates need the boundary data of the model.
+velocity_iterate(velocities) = VelocityVector(velocity_iterate(velocities.u, (Face(), Center(), nothing)),
+                                              velocity_iterate(velocities.v, (Center(), Face(), nothing)))
+velocity_iterate(f, loc) = Field(loc, f.grid; boundary_conditions = f.boundary_conditions)

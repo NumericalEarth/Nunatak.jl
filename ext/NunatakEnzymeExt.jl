@@ -652,7 +652,8 @@ function velocity_solve_gradient!(picard::PicardIteration{<:Convergence}, dmodel
     solve_stress_balance!(model)
     xₖ = copy_vector(x)
     xₖ₊₁ = copy_vector(x)
-    x̄, x̄ₖ, λ, Λ = (VelocityVector(model.grid) for _ in 1:4)
+    x̄ₖ = copy_vector(x)
+    x̄, λ, Λ = (VelocityVector(model.grid) for _ in 1:3)
     foreach(zero_shadow!, (x̄, x̄ₖ, λ, Λ))
 
     _, J = autodiff(differentiation_mode(arch, ReverseWithPrimal), cost, Active, Duplicated(model, dmodel))
