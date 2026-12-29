@@ -14,6 +14,10 @@ component can be constrained on a set of nodes (by default every boundary node),
 in `front_segments` carry the ice-front stress. Values live on nodes ([`NodeField`](@ref)) or elements
 ([`ElementField`](@ref)); `set!` accepts a number, a function of ``(x, y)`` or a vector.
 
+With DelaunayTriangulation.jl loaded, [`triangulate_domain`](@ref) generates the mesh from a polygonal outline
+whose sections are labelled no-slip, free-slip, front or open, refining it to a target edge length that can vary in
+space, for example finer around the grounding line.
+
 ## Discretisation
 
 With P1 basis functions ``\phi_i`` the gradients ``b_i = \partial \phi_i / \partial x`` and
