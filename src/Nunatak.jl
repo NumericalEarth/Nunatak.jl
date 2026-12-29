@@ -1,7 +1,7 @@
 module Nunatak
 
 export SigmaGrid, sigma_faces
-export TriangleMesh, NodeField, ElementField, solve_stress_balance!
+export TriangleMesh, triangulate_domain, NodeField, ElementField, solve_stress_balance!
 export IceSheetModel
 export DepthIntegrated, DIVAShear, FreeSlipWalls, NoSlipWalls, ShallowIce, ShallowIceSolver
 export GlenFlowLaw, ArrheniusRateFactor
@@ -68,6 +68,7 @@ import Oceananigans.Utils: prettytime, launch!
 include("Grids/sigma_grid.jl")
 include("Fields/parameter_fields.jl")
 include("Meshes/triangle_mesh.jl")
+include("Meshes/triangulate_domain.jl")
 include("StressBalances/depth_integrated.jl")
 include("StressBalances/column_integrals.jl")
 include("StressBalances/strain_rates.jl")
