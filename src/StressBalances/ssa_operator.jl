@@ -6,7 +6,8 @@ the result in `q`:
 
 `q = - ∇ ⋅ 𝐓 + β p`, with membrane stresses `Tˣˣ = 2 η̄H (2 ∂u/∂x + ∂v/∂y)`,
 `Tʸʸ = 2 η̄H (2 ∂v/∂y + ∂u/∂x)` at cell centers and `Tˣʸ = η̄H (∂u/∂y + ∂v/∂x)` at cell corners. Each row is integrated over its
-velocity cell, so the operator is symmetric positive definite on any `RectilinearGrid`
+velocity cell, so the operator is symmetric positive definite on any `RectilinearGrid`. On an `OrthogonalSphericalShellGrid`
+the strain rates carry the curvature of the grid lines and the divergence is their transpose, so the operator stays symmetric
 and the right-hand side must be area-integrated as well. SSA passes `βᵘ, βᵛ = β`;
 DIVA passes `β / (1 + β F₂)`. Of the trailing `args` only the wall condition, `FreeSlipWalls()`
 or `NoSlipWalls()`, is used and it is required, so the Picard coefficient update can share the argument list.
@@ -72,8 +73,8 @@ side_walls() = throw(ArgumentError("the coefficients must include the side walls
 side_walls(walls::SideWalls, args...) = walls
 side_walls(coefficient, args...) = side_walls(args...)
 
-@inline normal_stress_xx(i, j, k, grid, u, v, η̄H) = @inbounds 2 * η̄H[i, j, k] * (2 * strain_rate_xx(i, j, k, grid, u, η̄H) + strain_rate_yy(i, j, k, grid, v, η̄H))
-@inline normal_stress_yy(i, j, k, grid, u, v, η̄H) = @inbounds 2 * η̄H[i, j, k] * (2 * strain_rate_yy(i, j, k, grid, v, η̄H) + strain_rate_xx(i, j, k, grid, u, η̄H))
+@inline normal_stress_xx(i, j, k, grid, u, v, η̄H) = @inbounds 2 * η̄H[i, j, k] * (2 * strain_rate_xx(i, j, k, grid, u, v, η̄H) + strain_rate_yy(i, j, k, grid, u, v, η̄H))
+@inline normal_stress_yy(i, j, k, grid, u, v, η̄H) = @inbounds 2 * η̄H[i, j, k] * (2 * strain_rate_yy(i, j, k, grid, u, v, η̄H) + strain_rate_xx(i, j, k, grid, u, v, η̄H))
 @inline shear_stress(i, j, k, grid, u, v, η̄Hᶠᶠ, walls, η̄H) = @inbounds 2 * η̄Hᶠᶠ[i, j, k] * strain_rate_xy(i, j, k, grid, u, v, walls, η̄H)
 
 @inline Δy_normal_stress_xx(i, j, k, grid, u, v, η̄H) = Δyᶜᶜᶜ(i, j, k, grid) * normal_stress_xx(i, j, k, grid, u, v, η̄H)
@@ -81,15 +82,37 @@ side_walls(coefficient, args...) = side_walls(args...)
 @inline Δx_shear_stress(i, j, k, grid, u, v, η̄Hᶠᶠ, walls, η̄H) = Δxᶠᶠᶜ(i, j, k, grid) * shear_stress(i, j, k, grid, u, v, η̄Hᶠᶠ, walls, η̄H)
 @inline Δy_shear_stress(i, j, k, grid, u, v, η̄Hᶠᶠ, walls, η̄H) = Δyᶠᶠᶜ(i, j, k, grid) * shear_stress(i, j, k, grid, u, v, η̄Hᶠᶠ, walls, η̄H)
 
+@inline x_stress_divergence(i, j, k, grid, u, v, η̄H, η̄Hᶠᶠ, walls) =
+    δxᶠᶜᶜ(i, j, k, grid, Δy_normal_stress_xx, u, v, η̄H) + δyᶠᶜᶜ(i, j, k, grid, Δx_shear_stress, u, v, η̄Hᶠᶠ, walls, η̄H)
+
+@inline y_stress_divergence(i, j, k, grid, u, v, η̄H, η̄Hᶠᶠ, walls) =
+    δyᶜᶠᶜ(i, j, k, grid, Δx_normal_stress_yy, u, v, η̄H) + δxᶜᶠᶜ(i, j, k, grid, Δy_shear_stress, u, v, η̄Hᶠᶠ, walls, η̄H)
+
+# On curved orthogonal grids the divergence is the transpose of the strain rates, so the operator stays symmetric.
+@inline mean_normal_stress(i, j, k, grid, u, v, η̄H) = (normal_stress_xx(i, j, k, grid, u, v, η̄H) + normal_stress_yy(i, j, k, grid, u, v, η̄H)) / 2
+@inline deviatoric_normal_stress(i, j, k, grid, u, v, η̄H) = (normal_stress_xx(i, j, k, grid, u, v, η̄H) - normal_stress_yy(i, j, k, grid, u, v, η̄H)) / 2
+@inline Δy²_deviatoric_normal_stress(i, j, k, grid, u, v, η̄H) = Δyᶜᶜᶜ(i, j, k, grid)^2 * deviatoric_normal_stress(i, j, k, grid, u, v, η̄H)
+@inline Δx²_deviatoric_normal_stress(i, j, k, grid, u, v, η̄H) = Δxᶜᶜᶜ(i, j, k, grid)^2 * deviatoric_normal_stress(i, j, k, grid, u, v, η̄H)
+@inline Δx²_shear_stress(i, j, k, grid, u, v, η̄Hᶠᶠ, walls, η̄H) = Δxᶠᶠᶜ(i, j, k, grid)^2 * shear_stress(i, j, k, grid, u, v, η̄Hᶠᶠ, walls, η̄H)
+@inline Δy²_shear_stress(i, j, k, grid, u, v, η̄Hᶠᶠ, walls, η̄H) = Δyᶠᶠᶜ(i, j, k, grid)^2 * shear_stress(i, j, k, grid, u, v, η̄Hᶠᶠ, walls, η̄H)
+
+@inline x_stress_divergence(i, j, k, grid::OrthogonalSphericalShellGrid, u, v, η̄H, η̄Hᶠᶠ, walls) =
+    Δyᶠᶜᶜ(i, j, k, grid) * δxᶠᶜᶜ(i, j, k, grid, mean_normal_stress, u, v, η̄H) +
+    δxᶠᶜᶜ(i, j, k, grid, Δy²_deviatoric_normal_stress, u, v, η̄H) / Δyᶠᶜᶜ(i, j, k, grid) +
+    δyᶠᶜᶜ(i, j, k, grid, Δx²_shear_stress, u, v, η̄Hᶠᶠ, walls, η̄H) / Δxᶠᶜᶜ(i, j, k, grid)
+
+@inline y_stress_divergence(i, j, k, grid::OrthogonalSphericalShellGrid, u, v, η̄H, η̄Hᶠᶠ, walls) =
+    Δxᶜᶠᶜ(i, j, k, grid) * δyᶜᶠᶜ(i, j, k, grid, mean_normal_stress, u, v, η̄H) -
+    δyᶜᶠᶜ(i, j, k, grid, Δx²_deviatoric_normal_stress, u, v, η̄H) / Δxᶜᶠᶜ(i, j, k, grid) +
+    δxᶜᶠᶜ(i, j, k, grid, Δy²_shear_stress, u, v, η̄Hᶠᶠ, walls, η̄H) / Δyᶜᶠᶜ(i, j, k, grid)
+
 @inline function x_stress_balance(i, j, k, grid, u, v, η̄H, η̄Hᶠᶠ, βᵘ, walls)
-    divergence = δxᶠᶜᶜ(i, j, k, grid, Δy_normal_stress_xx, u, v, η̄H) +
-                 δyᶠᶜᶜ(i, j, k, grid, Δx_shear_stress, u, v, η̄Hᶠᶠ, walls, η̄H)
+    divergence = x_stress_divergence(i, j, k, grid, u, v, η̄H, η̄Hᶠᶠ, walls)
     return @inbounds Azᶠᶜᶜ(i, j, k, grid) * βᵘ[i, j, k] * u[i, j, k] - divergence
 end
 
 @inline function y_stress_balance(i, j, k, grid, u, v, η̄H, η̄Hᶠᶠ, βᵛ, walls)
-    divergence = δyᶜᶠᶜ(i, j, k, grid, Δx_normal_stress_yy, u, v, η̄H) +
-                 δxᶜᶠᶜ(i, j, k, grid, Δy_shear_stress, u, v, η̄Hᶠᶠ, walls, η̄H)
+    divergence = y_stress_divergence(i, j, k, grid, u, v, η̄H, η̄Hᶠᶠ, walls)
     return @inbounds Azᶜᶠᶜ(i, j, k, grid) * βᵛ[i, j, k] * v[i, j, k] - divergence
 end
 
