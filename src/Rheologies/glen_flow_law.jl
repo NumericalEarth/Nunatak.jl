@@ -57,7 +57,8 @@ materialize_rate_factor(::ArrheniusRateFactor, σgrid, ::Nothing) = throw(Argume
 rate_factor_field(rate_factor) = rate_factor
 rate_factor_field(rate_factor::ArrheniusRateFactor) = rate_factor.field
 
-@inline glen_viscosity(ε̇ₑ², A, n) = A^(-1 / n) * ε̇ₑ²^((1 - n) / 2n) / 2
+@inline strain_rate_power(ε̇ₑ², n) = ε̇ₑ²^((1 - n) / 2n)
+@inline glen_viscosity(ε̇ₑ², A, n) = A^(-1 / n) * strain_rate_power(ε̇ₑ², n) / 2
 
 struct UniformInDepth end
 struct VaryingInDepth end
@@ -103,14 +104,31 @@ function compute_viscosity!(ησ, rheology::GlenFlowLaw, u, v, walls, μ = nothi
     A = rate_factor_field(rheology.rate_factor)
     n = rheology.exponent
     ε̇₀ = rheology.strain_rate_regularization
-    launch!(architecture(grid), σgrid, :xyz, _compute_viscosity!, ησ, u, v, walls, μ, A, depth_structure(A), n, ε̇₀, grid)
+    launch!(architecture(grid), grid, :xy, _compute_viscosity!, ησ, u, v, walls, μ, A, depth_structure(A), n, ε̇₀, grid, size(σgrid, 3))
     return nothing
 end
 
-@kernel function _compute_viscosity!(ησ, u, v, walls, μ, A, structure, n, ε̇₀, grid)
-    i, j, k = @index(Global, NTuple)
+# The strain rate, and the viscosity if `A` allows it, are computed once per column.
+@kernel function _compute_viscosity!(ησ, u, v, walls, μ, A, structure, n, ε̇₀, grid, Nσ)
+    i, j = @index(Global, NTuple)
     ε̇ₑ² = effective_strain_rate²(i, j, 1, grid, u, v, walls, μ) + ε̇₀^2
-    @inbounds ησ[i, j, k] = glen_viscosity(ε̇ₑ², rate_factor(i, j, k, A, structure), n)
+    set_column_viscosity!(ησ, i, j, Nσ, ε̇ₑ², A, structure, n)
+end
+
+@inline function set_column_viscosity!(ησ, i, j, Nσ, ε̇ₑ², A, structure::UniformInDepth, n)
+    η = glen_viscosity(ε̇ₑ², rate_factor(i, j, 1, A, structure), n)
+    for k in 1:Nσ
+        @inbounds ησ[i, j, k] = η
+    end
+    return nothing
+end
+
+@inline function set_column_viscosity!(ησ, i, j, Nσ, ε̇ₑ², A, structure::VaryingInDepth, n)
+    ε̇ᵖ = strain_rate_power(ε̇ₑ², n)
+    for k in 1:Nσ
+        @inbounds ησ[i, j, k] = rate_factor(i, j, k, A, structure)^(-1 / n) * ε̇ᵖ / 2
+    end
+    return nothing
 end
 
 # Glen viscosity with the DIVA vertical shear, lagged one Picard iteration, added to the membrane strain rate
