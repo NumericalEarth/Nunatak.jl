@@ -31,6 +31,33 @@ using Optim: Optim, LBFGS
         end
     end
 
+    for picard_iteration_control in (FixedIterations(20), Convergence(; reltol = 1e-12, maxiter = 500))
+        @testset "Gradient with flow through open sides ($(nameof(typeof(picard_iteration_control))) Picard)" begin
+            _, model = x_nesting_models(; exponent = 3, preconditioner = grid -> StressBalanceDiagonalPreconditioner(), picard_iteration_control)
+            uᵒ = 1.2 .* Array(interior(model.velocities.u, :, :, 1))
+            vᵒ = Array(interior(model.velocities.v, :, :, 1))
+            controls = Control(m -> m.friction.coefficient; transform = ExponentialTransform(1e6))
+            problem = InverseProblem(model; controls, misfits = VelocityMisfit(uᵒ, vᵒ; uncertainty = maximum(abs, uᵒ) / 10))
+
+            function forward_misfit(θ)
+                set!(problem, θ)
+                return Nunatak.Inversions.run_forward!(problem)
+            end
+
+            θ = 0.3 .* sin.(1:length(problem))
+            g = similar(θ)
+            @test cost_and_gradient!(g, problem, θ) ≈ forward_misfit(θ) rtol = 1e-8
+
+            for n in (17, 120, 200)
+                δ = 1e-4
+                θ⁺, θ⁻ = copy(θ), copy(θ)
+                θ⁺[n] += δ
+                θ⁻[n] -= δ
+                @test g[n] ≈ (forward_misfit(θ⁺) - forward_misfit(θ⁻)) / 2δ rtol = 1e-4
+            end
+        end
+    end
+
     @testset "L-BFGS recovers friction in a twin experiment" begin
         model = inversion_ice_stream(arch)
         mask = [x < 90e3 for x in xnodes(model.grid, Center()), y in ynodes(model.grid, Center())]

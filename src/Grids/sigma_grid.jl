@@ -62,3 +62,31 @@ function SigmaGrid(grid::RectilinearGrid; Nσ = 10, bed_refinement = 2)
                            size = sz, halo, topology = topo,
                            z = sigma_faces(Nσ; bed_refinement), horizontal...)
 end
+
+const ossg_horizontal_properties = (:λᶜᶜᵃ, :λᶠᶜᵃ, :λᶜᶠᵃ, :λᶠᶠᵃ, :φᶜᶜᵃ, :φᶠᶜᵃ, :φᶜᶠᵃ, :φᶠᶠᵃ)
+
+const ossg_metric_properties = (:Δxᶜᶜᵃ, :Δxᶠᶜᵃ, :Δxᶜᶠᵃ, :Δxᶠᶠᵃ, :Δyᶜᶜᵃ, :Δyᶠᶜᵃ, :Δyᶜᶠᵃ, :Δyᶠᶠᵃ,
+                                :Azᶜᶜᵃ, :Azᶠᶜᵃ, :Azᶜᶠᵃ, :Azᶠᶠᵃ, :Δx⁻¹ᶜᶜᵃ, :Δx⁻¹ᶠᶜᵃ, :Δx⁻¹ᶜᶠᵃ, :Δx⁻¹ᶠᶠᵃ,
+                                :Δy⁻¹ᶜᶜᵃ, :Δy⁻¹ᶠᶜᵃ, :Δy⁻¹ᶜᶠᵃ, :Δy⁻¹ᶠᶠᵃ, :Az⁻¹ᶜᶜᵃ, :Az⁻¹ᶠᶜᵃ, :Az⁻¹ᶜᶠᵃ, :Az⁻¹ᶠᶠᵃ)
+
+# The σ grid of a curved orthogonal grid shares its horizontal coordinates and metrics.
+function SigmaGrid(grid::OrthogonalSphericalShellGrid; Nσ = 10, bed_refinement = 2)
+    TX, TY, TZ = topology(grid)
+    TZ === Flat || throw(ArgumentError("SigmaGrid needs a horizontal grid with Flat z topology, got $TZ"))
+    last(halo_size(grid)) == 0 ||
+        throw(ArgumentError("a Flat z needs a zero z halo, e.g. OrthogonalSphericalShellGrid(...; z = 0, halo = (Hx, Hy, 0)), got $(halo_size(grid))"))
+
+    FT = eltype(grid)
+    arch = architecture(grid)
+    Nx, Ny, _ = size(grid)
+    Hx, Hy, _ = halo_size(grid)
+    topo = (TX, TY, Bounded)
+
+    Lz, z = generate_coordinate(FT, topo, (Nx, Ny, Nσ), (Hx, Hy, 1), sigma_faces(Nσ; bed_refinement), :z, 3, arch)
+    horizontal = map(name -> getproperty(grid, name), ossg_horizontal_properties)
+    metrics = map(name -> getproperty(grid, name), ossg_metric_properties)
+
+    return OrthogonalSphericalShellGrid{FT, TX, TY, Bounded}(arch, Nx, Ny, Nσ, Hx, Hy, 1, convert(FT, Lz),
+                                                             horizontal..., z, metrics...,
+                                                             grid.radius, grid.conformal_mapping)
+end

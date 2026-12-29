@@ -191,6 +191,53 @@ function coarsened_grid(grid, cx, cy)
     return coarse
 end
 
+# A coarse cell aggregates its fine cells, so its area and edge lengths are exact sums of the fine ones; spacings
+# between coarse centers add the fine cells that lie between them.
+function coarsened_grid(grid::OrthogonalSphericalShellGrid, cx, cy)
+    fine = on_architecture(CPU(), grid)
+    Nx, Ny, _ = size(fine)
+    Hx, Hy, _ = halo_size(fine)
+    TX, TY, _ = topology(fine)
+    fx, fy = coarsening_factor(cx), coarsening_factor(cy)
+    coarse = OrthogonalSphericalShellGrid(CPU(), eltype(fine); size = (Nx ÷ fx, Ny ÷ fy, 1), z = 0, halo = (Hx, Hy, 0),
+                                          topology = (TX, TY, Flat), radius = fine.radius)
+
+    cells(I, f) = f * (I - 1) + 1 : f * I
+    face(I, f) = f * (I - 1) + 1
+    clamped(A, d, n) = clamp(n, first(axes(A, d)), last(axes(A, d)))
+    at(A, i, j) = A[clamped(A, 1, i), clamped(A, 2, j)]
+    mean_at(A, is, js) = sum(at(A, i, j) for i in is, j in js) / (length(is) * length(js))
+    fill_coarse!(A, value) = foreach(((I, J),) -> A[I, J] = value(I, J), Iterators.product(axes(A)...))
+
+    for (name, is, js) in ((:ᶜᶜᵃ, I -> cells(I, fx), J -> cells(J, fy)), (:ᶠᶜᵃ, I -> face(I, fx):face(I, fx), J -> cells(J, fy)),
+                           (:ᶜᶠᵃ, I -> cells(I, fx), J -> face(J, fy):face(J, fy)), (:ᶠᶠᵃ, I -> face(I, fx):face(I, fx), J -> face(J, fy):face(J, fy)))
+        for coordinate in (:λ, :φ)
+            property = Symbol(coordinate, name)
+            fill_coarse!(getproperty(coarse, property), (I, J) -> mean_at(getproperty(fine, property), is(I), js(J)))
+        end
+    end
+
+    fill_coarse!(coarse.Azᶜᶜᵃ, (I, J) -> sum(at(fine.Azᶜᶜᵃ, i, j) for i in cells(I, fx), j in cells(J, fy)))
+    fill_coarse!(coarse.Δxᶜᶜᵃ, (I, J) -> sum(mean_at(fine.Δxᶜᶜᵃ, i:i, cells(J, fy)) for i in cells(I, fx)))
+    fill_coarse!(coarse.Δyᶜᶜᵃ, (I, J) -> sum(mean_at(fine.Δyᶜᶜᵃ, cells(I, fx), j:j) for j in cells(J, fy)))
+    fill_coarse!(coarse.Δxᶜᶠᵃ, (I, J) -> sum(at(fine.Δxᶜᶠᵃ, i, face(J, fy)) for i in cells(I, fx)))
+    fill_coarse!(coarse.Δyᶠᶜᵃ, (I, J) -> sum(at(fine.Δyᶠᶜᵃ, face(I, fx), j) for j in cells(J, fy)))
+    fill_coarse!(coarse.Δxᶠᶜᵃ, (I, J) -> center_spacing(cx, I, i -> mean_at(fine.Δxᶜᶜᵃ, i:i, cells(J, fy)), i -> mean_at(fine.Δxᶠᶜᵃ, i:i, cells(J, fy))))
+    fill_coarse!(coarse.Δxᶠᶠᵃ, (I, J) -> center_spacing(cx, I, i -> at(fine.Δxᶜᶠᵃ, i, face(J, fy)), i -> at(fine.Δxᶠᶠᵃ, i, face(J, fy))))
+    fill_coarse!(coarse.Δyᶜᶠᵃ, (I, J) -> center_spacing(cy, J, j -> mean_at(fine.Δyᶜᶜᵃ, cells(I, fx), j:j), j -> mean_at(fine.Δyᶜᶠᵃ, cells(I, fx), j:j)))
+    fill_coarse!(coarse.Δyᶠᶠᵃ, (I, J) -> center_spacing(cy, J, j -> at(fine.Δyᶠᶜᵃ, face(I, fx), j), j -> at(fine.Δyᶠᶠᵃ, face(I, fx), j)))
+    fill_coarse!(coarse.Azᶠᶜᵃ, (I, J) -> coarse.Δxᶠᶜᵃ[I, J] * coarse.Δyᶠᶜᵃ[I, J])
+    fill_coarse!(coarse.Azᶜᶠᵃ, (I, J) -> coarse.Δxᶜᶠᵃ[I, J] * coarse.Δyᶜᶠᵃ[I, J])
+    fill_coarse!(coarse.Azᶠᶠᵃ, (I, J) -> coarse.Δxᶠᶠᵃ[I, J] * coarse.Δyᶠᶠᵃ[I, J])
+
+    return on_architecture(architecture(grid), coarse)
+end
+
+# Halved: the coarse centers either side of face `I` sit on fine faces `2I - 2` and `2I`, so the fine cells `2I - 2`
+# and `2I - 1` lie between them. Unchanged: the fine spacing at `I`.
+center_spacing(::Halved, I, cell_spacing, face_spacing) = sum(cell_spacing(i) for i in 2I-2:2I-1)
+center_spacing(::Unchanged, I, cell_spacing, face_spacing) = face_spacing(I)
+
 function precondition!(z::VelocityVector, P::StressBalanceMultigridPreconditioner, r::VelocityVector, η̄H, η̄Hᶠᶠ, βᵘ, βᵛ, args...)
     walls = side_walls(args...)
     replay_v_cycle!(P.recording, z, r, (; η̄H, η̄Hᶠᶠ, βᵘ, βᵛ), walls, P)
@@ -368,6 +415,32 @@ end
     return ifelse(excludedᶜᶠᶜ(i, j, k, grid, η̄H) | iszero(s), one(grid), s)
 end
 
+@inline function x_absolute_row_sum(i, j, k, grid::OrthogonalSphericalShellGrid, η̄H, η̄Hᶠᶠ, βᵘ, walls)
+    s = @inbounds Azᶠᶜᶜ(i, j, k, grid) * βᵘ[i, j, k] +
+        x_normal_coupling(i-1, j, k, grid, η̄H, i, i) + x_normal_coupling(i, j, k, grid, η̄H, i, i) +
+        x_normal_coupling(i-1, j, k, grid, η̄H, i-1, i) + x_normal_coupling(i, j, k, grid, η̄H, i, i+1) +
+        normal_cross_coupling(i-1, j, k, grid, η̄H, i, j) + normal_cross_coupling(i-1, j, k, grid, η̄H, i, j+1) +
+        normal_cross_coupling(i, j, k, grid, η̄H, i, j) + normal_cross_coupling(i, j, k, grid, η̄H, i, j+1) +
+        x_shear_coupling(i, j, k, grid, η̄Hᶠᶠ, walls, j, j) + x_shear_coupling(i, j+1, k, grid, η̄Hᶠᶠ, walls, j, j) +
+        x_shear_coupling(i, j, k, grid, η̄Hᶠᶠ, walls, j-1, j) + x_shear_coupling(i, j+1, k, grid, η̄Hᶠᶠ, walls, j, j+1) +
+        shear_cross_coupling(i, j, k, grid, η̄Hᶠᶠ, walls, j, i-1) + shear_cross_coupling(i, j, k, grid, η̄Hᶠᶠ, walls, j, i) +
+        shear_cross_coupling(i, j+1, k, grid, η̄Hᶠᶠ, walls, j, i-1) + shear_cross_coupling(i, j+1, k, grid, η̄Hᶠᶠ, walls, j, i)
+    return ifelse(excludedᶠᶜᶜ(i, j, k, grid, η̄H) | iszero(s), one(grid), s)
+end
+
+@inline function y_absolute_row_sum(i, j, k, grid::OrthogonalSphericalShellGrid, η̄H, η̄Hᶠᶠ, βᵛ, walls)
+    s = @inbounds Azᶜᶠᶜ(i, j, k, grid) * βᵛ[i, j, k] +
+        y_normal_coupling(i, j-1, k, grid, η̄H, j, j) + y_normal_coupling(i, j, k, grid, η̄H, j, j) +
+        y_normal_coupling(i, j-1, k, grid, η̄H, j-1, j) + y_normal_coupling(i, j, k, grid, η̄H, j, j+1) +
+        normal_cross_coupling(i, j-1, k, grid, η̄H, i, j) + normal_cross_coupling(i, j-1, k, grid, η̄H, i+1, j) +
+        normal_cross_coupling(i, j, k, grid, η̄H, i, j) + normal_cross_coupling(i, j, k, grid, η̄H, i+1, j) +
+        y_shear_coupling(i, j, k, grid, η̄Hᶠᶠ, walls, i, i) + y_shear_coupling(i+1, j, k, grid, η̄Hᶠᶠ, walls, i, i) +
+        y_shear_coupling(i, j, k, grid, η̄Hᶠᶠ, walls, i-1, i) + y_shear_coupling(i+1, j, k, grid, η̄Hᶠᶠ, walls, i, i+1) +
+        shear_cross_coupling(i, j, k, grid, η̄Hᶠᶠ, walls, j-1, i) + shear_cross_coupling(i, j, k, grid, η̄Hᶠᶠ, walls, j, i) +
+        shear_cross_coupling(i+1, j, k, grid, η̄Hᶠᶠ, walls, j-1, i) + shear_cross_coupling(i+1, j, k, grid, η̄Hᶠᶠ, walls, j, i)
+    return ifelse(excludedᶜᶠᶜ(i, j, k, grid, η̄H) | iszero(s), one(grid), s)
+end
+
 @kernel function _smooth!(xu, xv, bu, bv, qu, qv, η̄H, η̄Hᶠᶠ, βᵘ, βᵛ, walls, grid)
     i, j, k = @index(Global, NTuple)
     @inbounds begin
@@ -379,10 +452,15 @@ end
 # ℓ1-block Jacobi on y lines: the tridiagonal block of each line plus, on its diagonal, the absolute couplings
 # leaving the line, so `M ≥ A` as for point ℓ1-Jacobi. Couplings to inactive points are zero in the operator.
 @inline x_line_coupling(i, j, k, grid, η̄H, η̄Hᶠᶠ, βᵘ, walls) =
-    ifelse(excludedᶠᶜᶜ(i, j-1, k, grid, η̄H) | excludedᶠᶜᶜ(i, j, k, grid, η̄H), zero(grid), x_shear_diagonal(i, j, k, grid, η̄Hᶠᶠ, walls))
+    ifelse(excludedᶠᶜᶜ(i, j-1, k, grid, η̄H) | excludedᶠᶜᶜ(i, j, k, grid, η̄H), zero(grid), x_line_weight(i, j, k, grid, η̄Hᶠᶠ, walls))
 
 @inline y_line_coupling(i, j, k, grid, η̄H, η̄Hᶠᶠ, βᵛ, walls) =
-    ifelse(excludedᶜᶠᶜ(i, j-1, k, grid, η̄H) | excludedᶜᶠᶜ(i, j, k, grid, η̄H), zero(grid), y_normal_diagonal(i, j-1, k, grid, η̄H))
+    ifelse(excludedᶜᶠᶜ(i, j-1, k, grid, η̄H) | excludedᶜᶠᶜ(i, j, k, grid, η̄H), zero(grid), y_line_weight(i, j, k, grid, η̄H))
+
+@inline x_line_weight(i, j, k, grid, η̄Hᶠᶠ, walls) = x_shear_diagonal(i, j, k, grid, η̄Hᶠᶠ, walls)
+@inline y_line_weight(i, j, k, grid, η̄H) = y_normal_diagonal(i, j-1, k, grid, η̄H)
+@inline x_line_weight(i, j, k, grid::OrthogonalSphericalShellGrid, η̄Hᶠᶠ, walls) = x_shear_coupling(i, j, k, grid, η̄Hᶠᶠ, walls, j-1, j)
+@inline y_line_weight(i, j, k, grid::OrthogonalSphericalShellGrid, η̄H) = y_normal_coupling(i, j-1, k, grid, η̄H, j-1, j)
 
 # Thomas algorithm for `M δ = b - q` along `j`, with diagonal `s - cⱼ - cⱼ₊₁` and off-diagonals `-c`;
 # `t` keeps the eliminated upper diagonal and `q` the eliminated right-hand side.

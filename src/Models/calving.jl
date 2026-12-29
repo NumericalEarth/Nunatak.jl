@@ -170,8 +170,8 @@ Base.show(io::IO, law::CalvingLaw) = print(io, summary(law))
 
 # `ε̇₀` keeps the square root differentiable where the strain rate vanishes.
 @inline function principal_strain_rates(i, j, k, grid, u, v, μ, walls, ε̇₀)
-    ε̇xx = strain_rate_xx(i, j, k, grid, u, μ)
-    ε̇yy = strain_rate_yy(i, j, k, grid, v, μ)
+    ε̇xx = strain_rate_xx(i, j, k, grid, u, v, μ)
+    ε̇yy = strain_rate_yy(i, j, k, grid, u, v, μ)
     ε̇xy = ℑxyᶜᶜᵃ(i, j, k, grid, strain_rate_xy, u, v, walls, μ)
     ε̄ = (ε̇xx + ε̇yy) / 2
     r = sqrt(((ε̇xx - ε̇yy) / 2)^2 + ε̇xy^2 + ε̇₀^2)

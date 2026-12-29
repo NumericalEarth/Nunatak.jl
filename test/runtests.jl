@@ -20,11 +20,13 @@ include("toy_problems.jl")
         include("test_sigma_grid.jl")
         include("test_conjugate_gradient.jl")
         include("test_triangle_mesh.jl")
+        include("test_triangulate_domain.jl")
         include("test_triangle_stress_balance.jl")
         include("test_triangle_multigrid.jl")
         include("test_triangle_transport.jl")
         include("test_triangle_model.jl")
         include("test_ssa_operator.jl")
+        include("test_curvilinear_grid.jl")
         include("test_glen_viscosity.jl")
         include("test_friction.jl")
         include("test_ice_mask.jl")
@@ -75,7 +77,10 @@ include("toy_problems.jl")
         end
     end
 
-    if run_group("reactant") && arch isa CPU
-        include("test_reactant.jl")
+    if (run_group("reactant") || run_group("reactant_large")) && arch isa CPU
+        include("reactant_test_shelf.jl")
+        run_group("reactant") && include("test_reactant.jl")
+        # Needs about 46 GB of memory, more than a standard GitHub runner has, so CI does not run this group.
+        run_group("reactant_large") && include("test_reactant_large.jl")
     end
 end

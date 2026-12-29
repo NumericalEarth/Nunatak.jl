@@ -141,10 +141,11 @@ end
 
 periodic_profile(ξ) = sin(2π * ξ / 64e3)
 
-function nesting_test_model(grid, thickness, bed, coefficient; exponent, preconditioner, shear = nothing, boundary_conditions = NamedTuple())
+function nesting_test_model(grid, thickness, bed, coefficient; exponent, preconditioner, shear = nothing, boundary_conditions = NamedTuple(),
+                            picard_iteration_control = Convergence(; reltol = 1e-12, maxiter = 500))
     velocity_solver = StressBalanceSolver(grid; preconditioner = preconditioner(grid),
                                           linear_iteration_control = Convergence(; reltol = 1e-13, maxiter = 10_000),
-                                          picard_iteration_control = Convergence(; reltol = 1e-12, maxiter = 500))
+                                          picard_iteration_control)
     model = IceSheetModel(grid; Nσ = 4, velocity_solver, boundary_conditions, bed,
                           rheology = GlenFlowLaw(grid; rate_factor = 1e-24, exponent),
                           friction = WeertmanFriction(grid; coefficient, exponent = 1),
