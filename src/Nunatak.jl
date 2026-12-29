@@ -18,7 +18,7 @@ export Convergence, FixedIterations, DampedRichardson, PicardIteration
 export solve!, adjoint_solve!, precondition!, picard_solve!
 export checkpointed_gradient!, stress_balance_gradient!, stress_balance_gradient_workspace
 export ice_volume, volume_above_flotation, grounded_area, floating_area, grounding_line_flux, calved_volume
-export InverseProblem, Control, FieldMisfit, VelocityMisfit, GradientPenalty, IdentityTransform, ExponentialTransform
+export InverseProblem, Control, FieldMisfit, VelocityMisfit, grid_aligned_velocities, GradientPenalty, IdentityTransform, ExponentialTransform
 export cost_and_gradient!, control_vector
 
 using Adapt
@@ -43,12 +43,14 @@ using Oceananigans.Architectures: on_architecture, device, convert_to_device
 using Oceananigans.BoundaryConditions: DefaultBoundaryCondition, default_auxiliary_bc
 using Oceananigans.DistributedComputations: Distributed, MPI, all_reduce, all_reduce!, reconstruct_global_grid, synchronize_communication!
 using Oceananigans.Fields: interior, ZeroField
-using Oceananigans.Grids: AbstractGrid, RectilinearGrid, Flat, Bounded, Periodic, TwoSided, Closed, Open, topology, xnode, ynode, halo_size, znode,
-                          cpu_face_constructor_x, cpu_face_constructor_y, pop_flat_elements, peripheral_node, inactive_cell
+using Oceananigans.Grids: AbstractGrid, RectilinearGrid, OrthogonalSphericalShellGrid, Flat, Bounded, Periodic, TwoSided, Closed, Open,
+                          topology, xnode, ynode, halo_size, znode,
+                          cpu_face_constructor_x, cpu_face_constructor_y, pop_flat_elements, peripheral_node, inactive_cell, generate_coordinate,
+                          λnode, φnode
 using Oceananigans.Solvers: BatchedTridiagonalSolver
 using Oceananigans.Operators: δxᶠᶜᶜ, δyᶠᶜᶜ, δxᶜᶠᶜ, δyᶜᶠᶜ, ∂xᶜᶜᶜ, ∂yᶜᶜᶜ, ∂xᶠᶠᶜ, ∂yᶠᶠᶜ, ∂xᶠᶜᶜ, ∂yᶜᶠᶜ,
                               Δxᶠᶠᶜ, Δyᶠᶠᶜ, Δxᶠᶜᶜ, Δyᶠᶜᶜ, Δxᶜᶠᶜ, Δyᶜᶠᶜ, Δxᶜᶜᶜ, Δyᶜᶜᶜ, Az, Azᶠᶜᶜ, Azᶜᶠᶜ, Azᶜᶜᶜ, Axᶠᶜᶜ, Ayᶜᶠᶜ, Vᶜᶜᶜ, δxᶜᵃᵃ, δyᵃᶜᵃ,
-                              ℑxᶠᵃᵃ, ℑyᵃᶠᵃ, ℑxᶜᵃᵃ, ℑyᵃᶜᵃ, ℑxyᶜᶜᵃ, ℑxyᶠᶠᵃ, ℑxyᶠᶜᵃ, ℑxyᶜᶠᵃ
+                              ℑxᶠᵃᵃ, ℑyᵃᶠᵃ, ℑxᶜᵃᵃ, ℑyᵃᶜᵃ, ℑxyᶜᶜᵃ, ℑxyᶠᶠᵃ, ℑxyᶠᶜᵃ, ℑxyᶜᶠᵃ, δxᶠᵃᵃ, δyᵃᶠᵃ, Azᶠᶠᶜ
 using Oceananigans.TimeSteppers: TimeStepper, Clock, SplitRungeKuttaTimeStepper
 using Oceananigans.Utils: prettysummary, sync_device!
 using ReactantCore: @trace
