@@ -42,6 +42,7 @@ function TriangleMultigridPreconditioner(mesh::TriangleMesh; smoothing_sweeps = 
                                          coarsest_size = 300)
     arch = architecture(mesh)
     finest = matrix_level(compressed_rows(arch, eltype(mesh), nodal_pattern(mesh)))
+    finest = (; finest..., element_positions = element_positions(mesh, finest.matrix))
     assemble_matrix!(finest, set!(ElementField(mesh), 1), NodeField(mesh))
     levels, coarsest = aggregation_levels(mesh, finest, rigid_body_modes(mesh), 2, strength_threshold, coarsest_size)
     return TriangleMultigridPreconditioner(mesh, levels, coarsest, smoothing_sweeps)
@@ -87,6 +88,51 @@ function matrix_level(matrix)
 end
 
 #####
+##### Positions in the matrices, found once because the patterns do not change
+#####
+
+# Position in `K` of the coupling of node n's u with the u of node j of its elements, for every entry of `mesh.node_elements`
+function element_positions(mesh, K)
+    positions = similar(K.offsets, Int32, 3, length(mesh.node_elements))
+    launch!(architecture(mesh), mesh, length(mesh.x), _element_positions!, positions, K, mesh)
+    return positions
+end
+
+@kernel function _element_positions!(positions, K, mesh)
+    n = @index(Global, Linear)
+    @inbounds for position in mesh.node_element_offsets[n]:mesh.node_element_offsets[n+1]-1
+        e = mesh.node_elements[position]
+        for j in 1:3
+            positions[j, position] = entry_position(K, 2n - 1, 2mesh.elements[j, e] - 1) % Int32
+        end
+    end
+end
+
+# Position in `C = A B` of every product of an entry of `A` and an entry of `B`, in the order `_multiply_matrices!` meets them
+function product_positions(mesh, C, A, B)
+    offsets, columns, Boffsets = map(a -> Vector(on_architecture(CPU(), a)), (A.offsets, A.columns, B.offsets))
+    first_products = cumsum([1; diff(Boffsets)[columns]])
+    row_offsets = on_architecture(architecture(mesh), first_products[offsets])
+    positions = similar(C.offsets, Int32, last(first_products) - 1)
+    launch!(architecture(mesh), mesh, length(A.offsets) - 1, _product_positions!, positions, row_offsets, C, A, B)
+    return (; row_offsets, positions)
+end
+
+@kernel function _product_positions!(positions, row_offsets, C, A, B)
+    row = @index(Global, Linear)
+    @inbounds begin
+        n = row_offsets[row]
+        for p in A.offsets[row]:A.offsets[row+1]-1
+            k = A.columns[p]
+            for q in B.offsets[k]:B.offsets[k+1]-1
+                positions[n] = entry_position(C, row, B.columns[q]) % Int32
+                n += 1
+            end
+        end
+    end
+end
+
+#####
 ##### Transfers, built on the CPU
 #####
 
@@ -105,6 +151,9 @@ function aggregation_levels(mesh, level, modes, Nblock, strength_threshold, coar
              restriction = compressed_rows(arch, FT, sparse(transpose(P))),
              product = compressed_rows(arch, FT, KP))
     coarse = matrix_level(compressed_rows(arch, FT, sparse(transpose(pattern(P))) * KP + UniformScaling(1.0)))
+    level = (; level...,
+             product_positions = product_positions(mesh, level.product, level.matrix, level.prolongation),
+             coarse_positions = product_positions(mesh, coarse.matrix, level.restriction, level.product))
     coarsen_matrix!(mesh, coarse, level)
     levels, coarsest = aggregation_levels(mesh, coarse, coarse_modes, size(modes, 2), strength_threshold / 2, coarsest_size)
     return (level, levels...), coarsest
@@ -240,15 +289,15 @@ end
 function assemble_matrix!(level, η̄H, β)
     mesh = β.mesh
     arch = architecture(mesh)
-    launch!(arch, mesh, length(β), _assemble_matrix!, level.matrix, η̄H, β, mesh)
+    launch!(arch, mesh, length(β), _assemble_matrix!, level.matrix, η̄H, β, level.element_positions, mesh)
     launch!(arch, mesh, length(level.x), _complete_rows!, level.row_sum, level.matrix)
     return nothing
 end
 
 function coarsen_matrix!(mesh, coarse, fine)
     arch = architecture(mesh)
-    launch!(arch, mesh, length(fine.x), _multiply_matrices!, fine.product, fine.matrix, fine.prolongation)
-    launch!(arch, mesh, length(coarse.x), _multiply_matrices!, coarse.matrix, fine.restriction, fine.product)
+    launch!(arch, mesh, length(fine.x), _multiply_matrices!, fine.product, fine.matrix, fine.prolongation, fine.product_positions)
+    launch!(arch, mesh, length(coarse.x), _multiply_matrices!, coarse.matrix, fine.restriction, fine.product, fine.coarse_positions)
     launch!(arch, mesh, length(coarse.x), _complete_rows!, coarse.row_sum, coarse.matrix)
     return nothing
 end
@@ -275,11 +324,12 @@ end
     return low
 end
 
-@kernel function _assemble_matrix!(K, η̄H, β, mesh)
+@kernel function _assemble_matrix!(K, η̄H, β, element_positions, mesh)
     n = @index(Global, Linear)
     FT = eltype(mesh.area)
     rowᵘ, rowᵛ = 2n - 1, 2n
     @inbounds begin
+        row_length = K.offsets[rowᵛ] - K.offsets[rowᵘ]
         for position in K.offsets[rowᵘ]:K.offsets[rowᵛ+1]-1
             K.values[position] = zero(FT)
         end
@@ -295,9 +345,9 @@ end
                 bⱼ = mesh.∂φ∂x[j, e]
                 cⱼ = mesh.∂φ∂y[j, e]
                 freeᵘⱼ, freeᵛⱼ = !mesh.constrained_u[m], !mesh.constrained_v[m]
-                # The u and v columns of a node are adjacent.
-                pᵘ = entry_position(K, rowᵘ, 2m - 1)
-                pᵛ = entry_position(K, rowᵛ, 2m - 1)
+                # The u and v columns of a node are adjacent, and its u and v rows have the same columns.
+                pᵘ = element_positions[j, position]
+                pᵛ = pᵘ + row_length
                 K.values[pᵘ]   += ifelse(freeᵘ & freeᵘⱼ, η̄HA * (4bⱼ * bᵢ + cⱼ * cᵢ), zero(FT))
                 K.values[pᵘ+1] += ifelse(freeᵘ & freeᵛⱼ, η̄HA * (2cⱼ * bᵢ + bⱼ * cᵢ), zero(FT))
                 K.values[pᵛ]   += ifelse(freeᵛ & freeᵘⱼ, η̄HA * (2bⱼ * cᵢ + cⱼ * bᵢ), zero(FT))
@@ -324,17 +374,19 @@ end
     end
 end
 
-# C = A B, for a `C` that stores every entry of the product
-@kernel function _multiply_matrices!(C, A, B)
+# C = A B, for a `C` that stores every entry of the product, at the positions from `product_positions`
+@kernel function _multiply_matrices!(C, A, B, product_positions)
     row = @index(Global, Linear)
     @inbounds begin
         for position in C.offsets[row]:C.offsets[row+1]-1
             C.values[position] = zero(eltype(C.values))
         end
+        n = product_positions.row_offsets[row]
         for p in A.offsets[row]:A.offsets[row+1]-1
             k = A.columns[p]
             for q in B.offsets[k]:B.offsets[k+1]-1
-                C.values[entry_position(C, row, B.columns[q])] += A.values[p] * B.values[q]
+                C.values[product_positions.positions[n]] += A.values[p] * B.values[q]
+                n += 1
             end
         end
     end

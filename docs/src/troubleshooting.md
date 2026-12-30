@@ -33,8 +33,17 @@ grid cannot be halved, and then reduces to Jacobi sweeps. On a `TriangleMesh`, u
 `TriangleMultigridPreconditioner(mesh)`.
 
 In a time-dependent run the velocity changes little between steps, so a few Picard iterations per step are usually
-enough: `StressBalanceSolver(grid; picard_iteration_control = FixedIterations(3))`. `schedule = FinalStage()` solves
-once per Runge–Kutta step instead of once per stage.
+enough. The conjugate gradients can then stop early too, because their tolerance is relative to a residual that is
+already small. For forward runs with multigrid, a good starting point is
+
+```julia
+velocity_solver = StressBalanceSolver(grid; preconditioner = StressBalanceMultigridPreconditioner(grid),
+                                      picard_iteration_control = FixedIterations(2),
+                                      linear_iteration_control = Convergence(reltol = 1e-2, maxiter = 10_000))
+```
+
+See [Numerics](model/numerics.md#Solver-tolerance-in-time-dependent-runs) for its effect on a retreating grounding
+line. Keep the tighter default for a single solve from rest and for gradients and inversions.
 
 ## Very large speeds at steep margins
 
