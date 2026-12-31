@@ -29,6 +29,9 @@ the segment, where the ice is at flotation with thickness ``H^g = H_1 + \theta (
 with ``\Delta`` the face width. This captures the kink of the surface at the grounding line instead of averaging
 across it. The option is off by default.
 
+Where the ice base of one cell lies above the surface of its neighbour, for example at a rock wall beside an ice shelf,
+the lower ice does not reach the step and is not pushed by it: only the thickness of the upper cell enters the driving stress.
+
 ![Grounded fraction from the flotation function interpolated between cell centres, and the driving stress split at the grounding line](../assets/schematics/grounded_fraction.svg)
 
 Without a grounding treatment (`grounding = nothing`) all ice rests on the bed and ``s = b + H``.

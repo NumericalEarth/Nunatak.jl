@@ -71,15 +71,15 @@ end
     grid = RectilinearGrid(arch; size = (Nx, 2), x = (0, Nx * Δ), y = (0, 2Δ), topology = (Bounded, Bounded, Flat))
     H, s = CenterField(grid), CenterField(grid)
     set!(H, H₀)
-    set!(s, (x, y) -> ifelse(x < 4e3, 1e3, 0) - 0.005 * x)
+    set!(s, (x, y) -> ifelse(x < 4e3, 400, 0) - 0.005 * x)
     fill_halo_regions!((H, s))
     τ⁰, τ = VelocityVector(grid), VelocityVector(grid)
     compute_driving_stress!(τ⁰, H, s, ρᵢ, ρw, g)
     compute_driving_stress!(τ, H, s, ρᵢ, ρw, g, nothing, nothing, S)
     τ⁰, τ = Array(interior(τ⁰.u)), Array(interior(τ.u))
-    # Face 5 crosses the 1 km step; the others have the slope 0.005 < S.
+    # Face 5 crosses the 400 m step; the others have the slope 0.005 < S.
     @test τ[5, :, 1] ≈ fill(Δ^2 * ρᵢ * g * H₀ * S, 2)
-    @test τ⁰[5, 1, 1] > 100 * τ[5, 1, 1]
+    @test τ⁰[5, 1, 1] > 10 * τ[5, 1, 1]
     @test τ[[2:4; 6:Nx], :, 1] == τ⁰[[2:4; 6:Nx], :, 1]
 
     # Grounded, grounding-line and floating faces of a model are all capped.

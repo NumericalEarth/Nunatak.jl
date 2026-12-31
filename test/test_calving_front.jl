@@ -1,4 +1,4 @@
-using Nunatak: compute_driving_stress!
+using Nunatak: compute_driving_stress!, compute_surface_elevation!
 
 @testset "Calving front" begin
     @testset "Front force of floating, marine and land cliffs" begin
@@ -33,6 +33,30 @@ using Nunatak: compute_driving_stress!
         compute_driving_stress!(τ, H, s, ρᵢ, ρw, g, μ)
         D = ρᵢ * H₀ / ρw
         @test Array(interior(τ.u))[4, :, 1] ≈ fill(μ₀ * 1e3 * g * (ρᵢ * H₀^2 - ρw * D^2) / 2, Ny)
+    end
+
+    @testset "A rock wall does not push on the ice below it" begin
+        Nx, Δ, ρᵢ, ρw, g, S = 6, 1e3, 918, 1028, 9.81, 0.01
+        grid = RectilinearGrid(arch; size = (Nx, Nx), x = (0, Nx * Δ), y = (0, Nx * Δ), topology = (Bounded, Bounded, Flat))
+        constants = IceSheetConstants(grid; ice_density = ρᵢ, ocean_density = ρw, gravitational_acceleration = g)
+        for along in ((x, y) -> x, (x, y) -> y), H₁ in (1e-6, 200)
+            # Ice of thickness H₁ on rock 600 m above sea level, beside a 100 m thick ice shelf
+            H, b, s = CenterField(grid), CenterField(grid), CenterField(grid)
+            set!(H, (x, y) -> ifelse(along(x, y) < 3e3, H₁, 100))
+            set!(b, (x, y) -> ifelse(along(x, y) < 3e3, 600, -500))
+            fill_halo_regions!((H, b))
+            compute_surface_elevation!(s, SubgridGroundedFraction(), H, b, constants)
+            fill_halo_regions!(s)
+            drop = 600 + H₁ - (1 - ρᵢ / ρw) * 100
+            for bed in (nothing, b)
+                τ, τˢ = VelocityVector(grid), VelocityVector(grid)
+                compute_driving_stress!(τ, H, s, ρᵢ, ρw, g, nothing, bed)
+                compute_driving_stress!(τˢ, H, s, ρᵢ, ρw, g, nothing, bed, S)
+                component(τ) = along(1, 0) == 1 ? Array(interior(τ.u))[4, 2, 1] : Array(interior(τ.v))[2, 4, 1]
+                @test component(τ) ≈ Δ * ρᵢ * g * H₁ / 2 * drop
+                @test component(τˢ) ≈ Δ^2 * ρᵢ * g * H₁ / 2 * S
+            end
+        end
     end
 
     @testset "Confined floating shelf matches the analytic spreading rate" begin

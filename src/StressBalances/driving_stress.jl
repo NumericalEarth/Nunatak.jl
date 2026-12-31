@@ -9,6 +9,8 @@ it is scaled by the mask `μ`, so a cell that is nearly ice free is not pushed b
 When the bed `b` is given, a face whose flotation `f = H + ρw b / ρᵢ` changes sign between its two
 centers is split at the interpolated grounding line `θ = f₁ / (f₁ - f₂)`, where the ice is at flotation
 with surface `sᵍ = (1 - ρᵢ / ρw) Hᵍ`, and `τ = -Δ ρᵢ g [(H₁ + Hᵍ)(sᵍ - s₁) + (Hᵍ + H₂)(s₂ - sᵍ)] / 2`.
+Where the ice base of one cell lies above the surface of the other, as at a rock wall beside an ice shelf, the lower
+ice is not pushed: only the thickness of the upper cell enters `H`, and the face is not split.
 Given a `maximum_surface_slope` `S`, both of these are clamped to `± Az ρᵢ g H S`; front forces are not.
 `H`, `s`, `μ` and `b` need filled halos.
 
@@ -121,13 +123,22 @@ end
 @inline x_grounding_line_stress(i, j, k, grid, H, s, ::Nothing, args...) = false, zero(grid)
 @inline y_grounding_line_stress(i, j, k, grid, H, s, ::Nothing, args...) = false, zero(grid)
 
+# Whether the ice of one cell rests above the surface of the other, and the mean thickness without the lower ice.
+@inline function driving_thickness(H₁, H₂, s₁, s₂)
+    first_above = s₁ - H₁ > s₂
+    second_above = s₂ - H₂ > s₁
+    H = (ifelse(second_above, zero(H₁), H₁) + ifelse(first_above, zero(H₂), H₂)) / 2
+    return first_above | second_above, H
+end
+
 @kernel function _compute_x_driving_stress!(τu, H, s, μ, b, S, ρᵢ, ρw, g, grid)
     i, j, k = @index(Global, NTuple)
     wall = excludedᶠᶜᶜ(i, j, k, grid, μ)
     front, τᶠ = x_front_stress(i, j, k, grid, H, s, μ, ρᵢ, ρw, g)
     straddles, τᵍ = x_grounding_line_stress(i, j, k, grid, H, s, b, ρᵢ, ρw, g)
-    τ¹ = Azᶠᶜᶜ(i, j, k, grid) * ρᵢ * g * ℑxᶠᵃᵃ(i, j, k, grid, H)
-    τ = limit_stress(ifelse(straddles, τᵍ, - τ¹ * ∂xᶠᶜᶜ(i, j, k, grid, s)), τ¹, S)
+    step, Hᶠ = @inbounds driving_thickness(H[i-1, j, k], H[i, j, k], s[i-1, j, k], s[i, j, k])
+    τ¹ = Azᶠᶜᶜ(i, j, k, grid) * ρᵢ * g * Hᶠ
+    τ = limit_stress(ifelse(straddles & !step, τᵍ, - τ¹ * ∂xᶠᶜᶜ(i, j, k, grid, s)), τ¹, S)
     @inbounds τu[i, j, k] = ifelse(wall, zero(grid), ifelse(front, τᶠ, τ))
 end
 
@@ -136,7 +147,8 @@ end
     wall = excludedᶜᶠᶜ(i, j, k, grid, μ)
     front, τᶠ = y_front_stress(i, j, k, grid, H, s, μ, ρᵢ, ρw, g)
     straddles, τᵍ = y_grounding_line_stress(i, j, k, grid, H, s, b, ρᵢ, ρw, g)
-    τ¹ = Azᶜᶠᶜ(i, j, k, grid) * ρᵢ * g * ℑyᵃᶠᵃ(i, j, k, grid, H)
-    τ = limit_stress(ifelse(straddles, τᵍ, - τ¹ * ∂yᶜᶠᶜ(i, j, k, grid, s)), τ¹, S)
+    step, Hᶠ = @inbounds driving_thickness(H[i, j-1, k], H[i, j, k], s[i, j-1, k], s[i, j, k])
+    τ¹ = Azᶜᶠᶜ(i, j, k, grid) * ρᵢ * g * Hᶠ
+    τ = limit_stress(ifelse(straddles & !step, τᵍ, - τ¹ * ∂yᶜᶠᶜ(i, j, k, grid, s)), τ¹, S)
     @inbounds τv[i, j, k] = ifelse(wall, zero(grid), ifelse(front, τᶠ, τ))
 end
