@@ -7,8 +7,12 @@ Build a shallow-shelf `IceSheetModel` on a `TriangleMesh`. The thickness `H`, th
 the basal melt rate and the velocities `u`, `v` are `NodeField`s. With a `rheology` the velocities are solved on the
 mesh in `update_state!` by a `StressBalanceSolver`; pass `velocity_solver = nothing` to keep them fixed.
 Constrained velocity components keep the values they are set to. The thickness is stepped by the split Runge-Kutta
-time stepper with the first-order upwind fluxes of `compute_thickness_tendency!`, and clipped at zero. Ice leaves
-through the front segments of the mesh; the rest of its boundary is closed.
+time stepper with the upwind fluxes of `compute_thickness_tendency!`, and clipped at zero. Ice leaves through the
+front segments of the mesh; the rest of its boundary is closed.
+
+`advection` is `UpwindBiased(order = 1)` by default. `WENO(order = 3, bounds = (0.0, 1e5))` reconstructs the thickness at
+the faces of the median-dual cells and is much less diffusive; the bounds keep it between 0 and 100 km. `advection =
+nothing` keeps the thickness fixed.
 
 With `grounding = SubgridGroundedFraction()` the nodal grounded fraction `φ` of `update_geometry!` is the grounded
 part of each median-dual cell, which scales the basal drag by `φ` and the basal melt by `1 - φ`. With
@@ -52,6 +56,7 @@ function IceSheetModel(mesh::TriangleMesh;
                        grounding = nothing,
                        thermodynamics = nothing,
                        velocity_solver = default_velocity_solver(mesh, rheology, DepthIntegrated()),
+                       advection = UpwindBiased(eltype(mesh); order = 1),
                        timestepper = :SplitRungeKutta3)
 
     bed = parameter_field(mesh, bed)
@@ -66,7 +71,8 @@ function IceSheetModel(mesh::TriangleMesh;
 
     model = IceSheetModel(architecture(mesh), mesh, σgrid, clock, constants, DepthIntegrated(), rheology, friction,
                           grounding, nothing, thermodynamics, velocities, geometry, bed, nothing, surface_mass_balance,
-                          basal_melt_rate, ice_sheet_auxiliary_fields(mesh), velocity_solver, timestepper, nothing)
+                          basal_melt_rate, ice_sheet_auxiliary_fields(mesh), velocity_solver, timestepper,
+                          mesh_advection(advection, mesh))
 
     update_thermal_diagnostics!(model, thermodynamics)
     return model
@@ -86,11 +92,14 @@ end
 
 function compute_thickness_tendency!(G, model::TriangleIceSheetModel)
     compute_thickness_tendency!(G, model.geometry.H, model.velocities, model.surface_mass_balance, model.basal_melt_rate,
-                                floating_melt_fraction(model.grounding, model.geometry), coupled_grounded_melt(model.thermodynamics))
+                                floating_melt_fraction(model.grounding, model.geometry), coupled_grounded_melt(model.thermodynamics);
+                                model.advection)
     return nothing
 end
 
-function rk_substep!(model::TriangleIceSheetModel, Δτ, callbacks)
+advance_thickness!(::TriangleIceSheetModel, ::Nothing, Δτ) = nothing
+
+function advance_thickness!(model::TriangleIceSheetModel, advection, Δτ)
     mesh = model.grid
     G = model.timestepper.Gⁿ.H
     final_stage = model.clock.stage == model.timestepper.Nstages
@@ -117,6 +126,7 @@ function Base.show(io::IO, model::TriangleIceSheetModel)
     print(io, "├── friction: ", summary(model.friction), '\n')
     print(io, "├── grounding: ", summary(model.grounding), '\n')
     print(io, "├── velocity_solver: ", summary(model.velocity_solver), '\n')
+    print(io, "├── advection: ", summary(model.advection), '\n')
     print(io, "└── timestepper: ", summary(model.timestepper))
     return nothing
 end

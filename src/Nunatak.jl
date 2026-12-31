@@ -30,6 +30,7 @@ using LinearAlgebra: LinearAlgebra, Diagonal, Symmetric, UniformScaling, cholesk
 using Oceananigans
 using Oceananigans: AbstractModel
 using Oceananigans.Advection: div_Uc, UpwindBiased, BoundsPreservingWENO, materialize_advection, update_bounds_preserving_limiter!,
+                             bounds_preserving_limiter, biased_weno_weights, weno_reconstruction,
                              _advective_tracer_flux_x, _advective_tracer_flux_y,
                              LeftBias, RightBias, upwind_biased_product, rescaled_reconstruction
 # Oceananigans 0.120 renamed the biased face interpolations.
@@ -56,12 +57,12 @@ using Oceananigans.Utils: prettysummary, sync_device!
 using ReactantCore: @trace
 using SparseArrays: SparseMatrixCSC, sparse, findnz, nzrange, rowvals, dropzeros!
 
-import Oceananigans.Advection: cell_advection_timescale
+import Oceananigans.Advection: cell_advection_timescale, reconstruction_extrema_x, reconstruction_extrema_y, reconstruction_extrema_z
 import Oceananigans.Diagnostics: cell_diffusion_timescale
 import Oceananigans: fields, prognostic_fields, initialize!, prognostic_state, restore_prognostic_state!, boundary_conditions
 import Oceananigans.Architectures: architecture
 import Oceananigans.BoundaryConditions: fill_halo_regions!
-import Oceananigans.Fields: set!
+import Oceananigans.Fields: set!, CenterField
 import Oceananigans.OutputWriters: checkpointer_address, default_included_properties
 import Oceananigans.Simulations: iteration
 import Oceananigans.TimeSteppers: update_state!, reset!, cache_current_fields!, rk_substep!
@@ -87,6 +88,7 @@ include("Groundings/subgrid_grounded_fraction.jl")
 include("Solvers/iteration_controls.jl")
 include("Solvers/velocity_vector.jl")
 include("Meshes/mesh_fields.jl")
+include("Meshes/thickness_reconstruction.jl")
 include("Meshes/triangle_transport.jl")
 include("Solvers/conjugate_gradient.jl")
 include("StressBalances/diagonal_preconditioner.jl")

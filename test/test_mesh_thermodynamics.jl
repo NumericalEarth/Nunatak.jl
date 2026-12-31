@@ -89,6 +89,17 @@ using Nunatak: SigmaGrid
         @test maximum(E) ≤ maximum(E₀) + 1e-9 * maximum(E₀)
     end
 
+    @testset "A uniform temperature stays uniform when $(summary(advection)) carries the thickness" for advection in (WENO(order = 3, bounds = (0.0, 1e5)), nothing)
+        T₀ = 250
+        thermodynamics = EnthalpyThermodynamics(mesh; surface_temperature = T₀, geothermal_flux = 0)
+        model = IceSheetModel(mesh; Nσ = 6, thermodynamics, advection)
+        set!(model; H = (x, y) -> 800 + 400 * sin(π * x / L) * y / L, u = (x, y) -> 1e-6 * x / L, v = (x, y) -> -1e-6 * y / L, T = T₀)
+        for _ in 1:5
+            time_step!(model, 1e9)
+        end
+        @test Array(interior(model.thermodynamics.state.T)) ≈ fill(T₀, Nn, 1, 6) rtol = 1e-10
+    end
+
     @testset "The Arrhenius rate factor of the columns sets the viscosity of the depth-averaged flow" begin
         front = permutedims(hcat(N + 1 .+ (N + 1) .* (0:N-1), N + 1 .+ (N + 1) .* (1:N)))
         shelf = split_square_mesh(N, L; arch, front_segments = front,

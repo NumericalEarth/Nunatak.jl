@@ -63,11 +63,24 @@ and the [validation page](../validation.md) compares the velocities with DJUICE 
 The thickness lives at the nodes, and each node owns its median-dual cell: a third of the area of every element
 around it. Inside an element the cell of node ``i`` meets the cell of node ``j`` along the segment from the
 midpoint of edge ``ij`` to the centroid, whose outward normal times length is ``A_e (\nabla\phi_j - \nabla\phi_i)/3``.
-`compute_thickness_tendency!(G, H, velocities, a, m)` sums first-order upwind fluxes through these segments, with
+`compute_thickness_tendency!(G, H, velocities, a, m)` sums upwind fluxes through these segments, with
 the velocity at the segment midpoint, and adds the surface mass balance minus the basal melt. Each segment is
 evaluated from both of its nodes with opposite signs, so volume is conserved to round-off without atomic
 operations. Ice leaves through the front segments, each node of a segment carrying the upwind outflow
 ``H \max(\mathbf{u}\cdot\hat{\mathbf{n}}, 0)\,\ell/2``; the rest of the boundary is closed.
+
+By default the thickness of the upwind node is used, which is first-order accurate and diffusive.
+`IceSheetModel(mesh; advection = WENO(order = 3, bounds = (0.0, 1e5)))` uses the third-order WENO scheme of Oceananigans
+instead. On the edge from the upwind node ``i`` to node ``j`` its two stencils need the difference ``H_j - H_i`` and
+the difference on the far side of ``i``, which follows from the slope ``\nabla H_i`` averaged over the elements
+around ``i``:
+
+```math
+\delta^+ = H_j - H_i, \qquad \delta^- = 2 \nabla H_i \cdot (\mathbf{x}_j - \mathbf{x}_i) - \delta^+ .
+```
+
+At the edge of the mesh the slope comes from the elements inside, which extrapolates the thickness past the edge.
+The bounds use the limiter of Zhang and Shu (2010), as on a grid. The temperature is carried with first-order fluxes.
 
 ![The median-dual cell of a node and the face through which the upwind flux to a neighbour passes](../assets/schematics/triangle_dual_cell.svg)
 

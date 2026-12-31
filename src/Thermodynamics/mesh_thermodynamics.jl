@@ -14,6 +14,7 @@ struct MeshColumns{M, F}
 end
 
 Adapt.adapt_structure(to, columns::MeshColumns) = MeshColumns(adapt(to, columns.mesh), adapt(to, columns.front_outflow))
+Base.eltype(columns::MeshColumns) = eltype(columns.mesh)
 
 transport_grid(model::TriangleIceSheetModel, thermodynamics) = MeshColumns(model.grid, thermodynamics.state.front_outflow)
 
@@ -61,7 +62,7 @@ struct LayerEnthalpy{H, E}
     layer :: Int
 end
 
-@inline function upwind_flux(q, nᵢ, nⱼ, c::LayerEnthalpy)
+@inline function upwind_flux(q, nᵢ, nⱼ, c::LayerEnthalpy, mesh)
     H, E, k = c.thickness, c.enthalpy, c.layer
     return @inbounds q * ifelse(q > 0, H.data[nᵢ] * E[nᵢ, 1, k], H.data[nⱼ] * E[nⱼ, 1, k])
 end
@@ -77,10 +78,6 @@ end
     return @inbounds dual_cell_outflow(i, LayerEnthalpy(H, E, k), u, v, mesh) / mesh.node_area[i] +
                      front_outflow.data[i] * H.data[i] * E[i, 1, k]
 end
-
-# The mesh thickness always evolves, so the layer mass balance uses the change it had since the last energy step.
-@inline layer_thickness_tendency(i, j, columns::MeshColumns, σgrid, ::Nothing, H, Hⁿ, uσ, vσ, a, m, φ, mᵍ, parameters, Δt) =
-    (column_thickness(i, j, H, parameters) - column_thickness(i, j, Hⁿ, parameters)) / Δt
 
 compute_strain_heating!(Φ, model::TriangleIceSheetModel, ::SSA) = compute_mesh_membrane_heating!(Φ, model, model.rheology)
 
