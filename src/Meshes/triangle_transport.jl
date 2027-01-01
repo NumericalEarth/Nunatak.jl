@@ -1,14 +1,15 @@
 """
 $(TYPEDSIGNATURES)
 
-Store in `G` the thickness tendency `-∇⋅(H u) + a - m - mᵍ` on the nodes of a `TriangleMesh`, with first-order
-upwind fluxes through the median-dual cells. The cell of node `i` holds a third of the area of each element
+Store in `G` the thickness tendency `-∇⋅(H u) + a - m - mᵍ` on the nodes of a `TriangleMesh`, with upwind fluxes
+through the median-dual cells. The cell of node `i` holds a third of the area of each element
 around it (`mesh.node_area`); inside an element its boundary towards node `j` runs from the midpoint of the edge
 `ij` to the centroid, with outward normal times length `Aₑ (∇φⱼ - ∇φᵢ) / 3`. The flux through that segment is the
-P1 velocity at the segment's midpoint times this normal, times the thickness of the node the ice leaves. Each
-segment is evaluated from both of its nodes with opposite signs, so volume is conserved exactly. Ice leaves
-through `mesh.front_segments`, each node of a segment carrying the upwind outflow `H max(u⋅n̂, 0) ℓ / 2`; other
-edges on the boundary of the mesh carry no flux.
+P1 velocity at the segment's midpoint times this normal, times the thickness of the node the ice leaves, or with a
+`WENO` `advection` of an `IceSheetModel` the thickness reconstructed from that node at the segment. Each segment is
+evaluated from both of its nodes with opposite signs, so volume is conserved exactly. Ice leaves through
+`mesh.front_segments`, each node of a segment carrying the upwind outflow `H max(u⋅n̂, 0) ℓ / 2`; other edges on the
+boundary of the mesh carry no flux.
 
 `a` and `m` are `NodeField`s of the surface mass balance and the basal melt rate. With a nodal grounded fraction `φ`
 the melt acts on the floating part only, `(1 - φ) m`. `mᵍ` is the grounded melt of the thermodynamics, or `nothing`.
@@ -32,10 +33,12 @@ julia> interior(compute_thickness_tendency!(G, H, velocities, a, m)) # ice flowi
  -3.0
 ```
 """
-function compute_thickness_tendency!(G::NodeField, H::NodeField, velocities, a::NodeField, m::NodeField, φ = nothing, mᵍ = nothing)
+function compute_thickness_tendency!(G::NodeField, H::NodeField, velocities, a::NodeField, m::NodeField, φ = nothing, mᵍ = nothing;
+                                     advection = UpwindBiased(order = 1))
     mesh = H.mesh
+    H̃ = reconstructed_thickness!(advection, H)
     arch = architecture(mesh)
-    launch!(arch, mesh, length(mesh.x), _compute_triangle_thickness_tendency!, G, H, velocities.u, velocities.v, a, m, φ, mᵍ, mesh)
+    launch!(arch, mesh, length(mesh.x), _compute_triangle_thickness_tendency!, G, H̃, velocities.u, velocities.v, a, m, φ, mᵍ, mesh)
     launch!(arch, mesh, min(1, size(mesh.front_segments, 2)), _add_front_outflow!, G, H, velocities.u, velocities.v, -1, mesh)
     return G
 end
@@ -51,14 +54,17 @@ end
         ũ = 5 * (u.data[nᵢ] + u.data[nⱼ]) / 12 + u.data[nₖ] / 6
         ṽ = 5 * (v.data[nᵢ] + v.data[nⱼ]) / 12 + v.data[nₖ] / 6
         q = Sˣ * ũ + Sʸ * ṽ
-        return upwind_flux(q, nᵢ, nⱼ, H)
+        return upwind_flux(q, nᵢ, nⱼ, H, mesh)
     end
 end
 
-@inline upwind_flux(q, nᵢ, nⱼ, H) = @inbounds q * ifelse(q > 0, H.data[nᵢ], H.data[nⱼ])
+@inline upwind_flux(q, nᵢ, nⱼ, H, mesh) = @inbounds q * ifelse(q > 0, H.data[nᵢ], H.data[nⱼ])
 
 # Without a thickness, the volume leaving per unit thickness, which bounds the explicit time step.
-@inline upwind_flux(q, nᵢ, nⱼ, ::Nothing) = max(q, zero(q))
+@inline upwind_flux(q, nᵢ, nⱼ, ::Nothing, mesh) = max(q, zero(q))
+
+@inline upwind_flux(q, nᵢ, nⱼ, H::ReconstructedThickness, mesh) =
+    q * limited_thickness_at_face(ifelse(q > 0, nᵢ, nⱼ), ifelse(q > 0, nⱼ, nᵢ), H, mesh)
 
 @inline function dual_cell_outflow(n, H, u, v, mesh)
     F = zero(eltype(mesh.area))

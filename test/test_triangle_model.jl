@@ -36,6 +36,14 @@ mesh_volume(model) = sum(on_architecture(CPU(), model.grid.node_area) .* on_arch
         @test all(iszero, on_architecture(CPU(), model.geometry.clipped_thickness.data))
     end
 
+    @testset "The thickness stays fixed without advection" begin
+        model = IceSheetModel(mesh; surface_mass_balance = 1e-8, advection = nothing)
+        set!(model; H = H₀, u = (x, y) -> 1e-10 * x)
+        time_step!(model, 1e8)
+        @test all(==(H₀), on_architecture(CPU(), model.geometry.H.data))
+        @test model.clock.iteration == 1
+    end
+
     @testset "The advective time scale halves when the velocity doubles" begin
         model = IceSheetModel(mesh)
         set!(model; u = 1e-6, v = 5e-7)
